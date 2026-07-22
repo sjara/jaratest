@@ -13,24 +13,23 @@ stimfile = '/data/behavior/test000/test000_sound_tuning_20260721_001.h5'
 bdata = loadbehavior.BehaviorData(stimfile)
 
 stim_type_labels = bdata.labels['current_stim_type']
-stim_type = np.array([stim_type_labels[code] for code in bdata['current_stim_type']])
-possible_stim_types = np.unique(stim_type)
+stim_type = bdata['current_stim_type']
 
 am_rate = bdata['current_AM_rate']
-possible_am_rates = np.unique(am_rate[stim_type == 'AM_noise'])
+possible_am_rates = np.unique(am_rate[stim_type == stim_type_labels['AM_noise']])
 
 fade_direction = bdata['fade_direction']
-possible_fade_directions = np.unique(fade_direction[stim_type == 'Fading_noise'])
+possible_fade_directions = np.unique(fade_direction[stim_type == stim_type_labels['Fading_noise']])
 
 extra_params = {
-    'AM_noise': (am_rate, possible_am_rates),
-    'Fading_noise': (fade_direction, possible_fade_directions),
+    stim_type_labels['AM_noise']: (am_rate, possible_am_rates),
+    stim_type_labels['Fading_noise']: (fade_direction, possible_fade_directions),
 }
 
 trials_each_cond_by_type = behavioranalysis.find_trials_each_stim_condition(
-    stim_type, possible_stim_types, extra_params)
+    stim_type, extra_params)
 
 for stype, trials_each_sub_cond in trials_each_cond_by_type.items():
-    sub_values = extra_params.get(stype, (None, [None]))[1]
+    sub_values = extra_params[stype][1]
     for indv, val in enumerate(sub_values):
-        print((stype, val), trials_each_sub_cond[:, indv].sum())
+        print((stim_type_labels[stype], val), trials_each_sub_cond[:, indv].sum())
