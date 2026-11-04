@@ -118,7 +118,7 @@ python am_tuning_area_analysis_v9.py imag039 \
 
 Output root
 -----------
-<TEMP_OUTPUT_PATH>/evan/am_tuning_area_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/am_tuning_area_analysis/<area>/
     session_selection.csv
     run_manifest.json
     tuningFreq/
@@ -2965,7 +2965,7 @@ def main() -> None:
     info_file,sessions=load_info2p_sessions(args.subject)
     selected=select_sessions(sessions,args.dates,args.area,args.mode)
     date_tag="_".join(args.dates)
-    root=Path(settings.TEMP_OUTPUT_PATH)/"evan"/"am_tuning_area_analysis"/args.subject/args.area/date_tag
+    root=Path(settings.TEMP_OUTPUT_PATH)/"evan"/args.subject/date_tag/"am_tuning_area_analysis"/args.area
     root.mkdir(parents=True,exist_ok=True)
     selection_df=selection_dataframe(selected)
     selection_df.to_csv(root/"session_selection.csv",index=False)

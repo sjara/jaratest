@@ -18,7 +18,7 @@ Each figure is written as a labeled PNG and an unlabeled TIFF (no text). Use mak
 
 Example:
     python bf_level_figures.py \
-        /path/to/sound_tuning_pure_tone_levels_fov_analysis/imag041 --date 20261008 --areas A1 \
+        /var/tmp/evan/imag041/20261008/sound_tuning_pure_tone_levels_fov_analysis --areas A1 \
         --fov-order A1=0,1,2,3,4
 """
 import argparse
@@ -237,21 +237,22 @@ def draw_examples(area, rows, levels, pick_level, labeled, out_path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("subject_dir", type=Path, help="level-series stage-1 output folder for one subject (contains A1/, ...)")
-    ap.add_argument("--date", required=True, help="date tag folder, e.g. 20261008")
+    ap.add_argument("subject_dir", type=Path, help="stage-1 analysis folder <TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/<analysis> (contains A1/, AAF/, ...)")
+    ap.add_argument("--date", default=None, help="date tag for file names (default: the analysis folder's parent, e.g. 20261008)")
     ap.add_argument("--areas", nargs="+", default=["A1"])
     ap.add_argument("--fov-order", nargs="+", default=[], metavar="AREA=FOV,FOV,...")
     ap.add_argument("--pick-level", type=float, default=None, help="level used to pick example cells and default FOV order")
     ap.add_argument("--cells", choices=["responsive", "bf_eligible"], default="responsive", help="cells counted in the histograms")
     ap.add_argument("--out-dir", type=Path, default=None, help="default: <run folder>/posthoc_figures/bf_levels")
     args = ap.parse_args()
+    args.date = args.date or args.subject_dir.resolve().parent.name
     fov_orders = {k: [int(v) for v in vals.split(",")] for k, vals in (item.split("=", 1) for item in args.fov_order)}
-    out_dir = args.out_dir or args.subject_dir.parent.parent / "posthoc_figures" / "bf_levels"
+    out_dir = args.out_dir or args.subject_dir.parent / "posthoc_figures" / "bf_levels"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     chosen = []; provenance = {"subject_dir": str(args.subject_dir), "date": args.date, "cells": args.cells, "areas": {}}
     for area in args.areas:
-        area_dir = args.subject_dir / area / args.date
+        area_dir = args.subject_dir / area
         cells = pd.read_csv(area_dir / "combined" / "combined_cell_results.csv")
         levels = recorded_levels(cells)
         pick = args.pick_level if args.pick_level is not None else levels[-1]

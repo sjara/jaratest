@@ -38,7 +38,7 @@ Below, SUBJ = subject (e.g. imag039), DATE = YYYYMMDD, SID = 3-digit session (e.
    python quick_bf_check_v1.py SUBJ DATE SID
    Options: --target-level (chords/FM/band noise, default 70), --noisepair-level (default 60),
    --tone-levels (clipping check, default 70 75), --hist-cells responsive.
-   Output: TEMP_OUTPUT_PATH/evan/quick_bf_check_SID/SUBJ/DATE_SID/ (summary JSON, cell CSV, figures).
+   Output: TEMP_OUTPUT_PATH/evan/SUBJ/DATE/quick_bf_check/SID/ (summary JSON, cell CSV, figures).
    Read: median BF (or two modes if bimodal), suggested noisepair_center_freq / bandnoise_center_freq /
    chord3t_F0, clipping warnings, warnings about a spread-out BF distribution or a target at the
    edge of the tested range. Use a 70 dB pure-tone session: 75 dB tones may clip (suspected on

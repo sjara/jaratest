@@ -23,7 +23,7 @@ position has one FOV here.
 Example
 -------
 python posthoc_figures/multistim_tuning_across_fovs.py \
-    /var/tmp/evan/sound_tuning_multistim_fov_analysis/imag041/A1/20261022
+    /var/tmp/evan/imag041/20261022/sound_tuning_multistim_fov_analysis/A1
 """
 
 from __future__ import annotations
@@ -316,7 +316,7 @@ def make_figure(block: str, fovs: list[dict], out: Path) -> dict | None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("run_dir", type=Path, help="multistim stage-1 folder <subject>/<area>/<date_tag>")
+    ap.add_argument("run_dir", type=Path, help="multistim stage-1 folder <subject>/<date_tag>/sound_tuning_multistim_fov_analysis/<area>")
     ap.add_argument("--blocks", nargs="+", default=list(BLOCKS), choices=BLOCKS)
     ap.add_argument("--out-dir", type=Path, default=None, help="default: <run_dir>/across_FOV_tuning")
     args = ap.parse_args()

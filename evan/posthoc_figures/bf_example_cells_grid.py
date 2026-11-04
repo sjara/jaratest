@@ -16,8 +16,8 @@ per-trial response scalar from the stage-1 pure-tone trial archive, coloured by 
 Writes a labeled PNG and an unlabeled TIFF (no text) per area, plus a CSV of the chosen cells.
 
 Example:
-    python bf_example_cells_grid.py /path/to/sound_tuning_multistim_dualF0_fov_analysis/imag039 \
-        --date 20260924 --fov-order A1=0,1,2,3 AAF=8,7,6,5
+    python bf_example_cells_grid.py /var/tmp/evan/imag039/20260924/sound_tuning_multistim_dualF0_fov_analysis \
+        --fov-order A1=0,1,2,3 AAF=8,7,6,5
 """
 import argparse
 import glob
@@ -143,21 +143,22 @@ def draw(area, rows, labeled, out_path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("subject_dir", type=Path, help="stage-1 output folder for one subject (contains A1/, AAF/, ...)")
-    ap.add_argument("--date", required=True)
+    ap.add_argument("subject_dir", type=Path, help="stage-1 analysis folder <TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/<analysis> (contains A1/, AAF/, ...)")
+    ap.add_argument("--date", default=None, help="date tag for file names (default: the analysis folder's parent, e.g. 20261008)")
     ap.add_argument("--fov-order", nargs="+", required=True, metavar="AREA=FOV,FOV,...",
                     help="areas and their top-to-bottom FOV# order, e.g. A1=0,1,2,3 AAF=8,7,6,5")
     ap.add_argument("--out-dir", type=Path, default=None,
                     help="default: <run folder>/posthoc_figures/bf_example_cells")
     args = ap.parse_args()
-    out_dir = args.out_dir or args.subject_dir.parent.parent / "posthoc_figures" / "bf_example_cells"
+    args.date = args.date or args.subject_dir.resolve().parent.name
+    out_dir = args.out_dir or args.subject_dir.parent / "posthoc_figures" / "bf_example_cells"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     chosen = []
     for item in args.fov_order:
         area, nums = item.split("=", 1)
         fov_nums = [int(v) for v in nums.split(",")]
-        area_dir = args.subject_dir / area / args.date
+        area_dir = args.subject_dir / area
         cells = pd.read_csv(area_dir / "combined" / "combined_cell_results.csv")
         cand = candidates(cells)
         rows = []

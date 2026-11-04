@@ -63,7 +63,7 @@ python sound_tuning_pure_tone_levels_fov_analysis_v2.py imag041 --area A1 --date
 
 Output
 ------
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_pure_tone_levels_fov_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_pure_tone_levels_fov_analysis/<area>/
     fov_manifest.csv, run_manifest.json, failures.json
     fov_outputs/<date>_FOV###/
         *_pure_tones_<N>dB_trial_response_archive_levels_v1.npz
@@ -244,7 +244,7 @@ def save_json(path: Path, obj: Any) -> None:
 
 def output_dirs(subject: str, area: str, dates: list[str]) -> dict[str, Path]:
     tag = "_".join(dates)
-    root = Path(settings.TEMP_OUTPUT_PATH) / "evan" / OUTPUT_FAMILY / subject / area / tag
+    root = Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / tag / OUTPUT_FAMILY / area
     fov = root / "fov_outputs"
     combined = root / "combined"
     fov.mkdir(parents=True, exist_ok=True)

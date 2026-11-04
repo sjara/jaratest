@@ -64,7 +64,7 @@ The alternate analyses do NOT recompute FDR responsiveness.
 
 Expected prerequisite output for each area
 ------------------------------------------
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_area_analysis/<subject>/<area>/<dates>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<dates>/sound_tuning_area_analysis/<area>/
     combined/combined_cell_results.csv
 
 Example
@@ -197,16 +197,16 @@ def date_tag(dates: Iterable[str]) -> str:
 
 def expected_area_csv(subject: str, area: str, dates: list[str]) -> Path:
     return (
-        Path(settings.TEMP_OUTPUT_PATH) / "evan" / "sound_tuning_area_analysis"
-        / subject / area / date_tag(dates) / "combined" / "combined_cell_results.csv"
+        Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / date_tag(dates)
+        / "sound_tuning_area_analysis" / area / "combined" / "combined_cell_results.csv"
     )
 
 
 def output_root(subject: str, dates: list[str]) -> Path:
     return (
         Path(settings.TEMP_OUTPUT_PATH) / "evan"
-        / "sound_tuning_area_layer_green_yellow_analysis"
         / subject / date_tag(dates)
+        / "sound_tuning_area_layer_green_yellow_analysis"
     )
 
 

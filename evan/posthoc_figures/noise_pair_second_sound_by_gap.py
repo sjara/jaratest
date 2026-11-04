@@ -28,7 +28,7 @@ and condition helpers so the trials match stage 1 exactly.
 Example
 -------
 python posthoc_figures/noise_pair_second_sound_by_gap.py \
-    /var/tmp/evan/sound_tuning_multistim_fov_analysis/imag041/A1/20261015
+    /var/tmp/evan/imag041/20261015/sound_tuning_multistim_fov_analysis/A1
 """
 
 from __future__ import annotations
@@ -138,7 +138,7 @@ def analyze_fov(pop: np.ndarray, t: np.ndarray, oi: np.ndarray, gap: np.ndarray,
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("run_dir", type=Path, help="multistim stage-1 folder <subject>/<area>/<date_tag>")
+    ap.add_argument("run_dir", type=Path, help="multistim stage-1 folder <subject>/<date_tag>/sound_tuning_multistim_fov_analysis/<area>")
     ap.add_argument("--window", type=float, default=0.4, help="response window after each sound onset (s)")
     ap.add_argument("--template-valid-until", type=float, default=0.9,
                     help="first-sound template is measured (not extrapolated) before this time (s)")

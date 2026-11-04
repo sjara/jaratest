@@ -84,13 +84,21 @@ Pooled-cell statistics are retained where useful for descriptive/exploratory ana
 
 ### Output location
 
-Batch analyses write under:
+All current scripts write under one folder per mouse and date (on the lab workstation `TEMP_OUTPUT_PATH` is `/var/tmp/`):
 
 ```text
-<jaratoolbox.settings.TEMP_OUTPUT_PATH>/evan/
+<jaratoolbox.settings.TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/<analysis>/
+    quick_bf_check/<session>/
+    sound_tuning_multistim_fov_analysis/<area>/           (stage 1; one folder per area)
+    sound_tuning_multistim_area_layer_green_yellow_analysis/   (stage 2)
+    sound_tuning_multistim_cross_area_cellclass_analysis/      (stage 3)
+    sound_tuning_pure_tone_levels_fov_analysis/<area>/
+    sound_tuning_auto_analysis/
+    posthoc_figures/<figure set>/
+    ...
 ```
 
-rather than `/tmp` directly.
+`<date_tag>` is the date, or the `--dates` joined by `_` for a run over several days (e.g. `20260729_20260730`). The `<analysis>` folder names are the script names without the version, so a rerun with a newer version overwrites the same folder. A whole `<subject>/<date>/` folder can be moved to the processed folders on the Expansion drive. Stage-1 CSVs and manifests store absolute trial-archive paths (stage 3 reloads the archives from them), so after moving a folder rerun stage 1, or rewrite those paths, before running stage 3 from the new location. Older script versions still write the earlier `<TEMP_OUTPUT_PATH>/evan/<analysis>/<subject>/...` layout; results from before 2026-11-04 were moved into the new layout.
 
 ---
 
@@ -112,7 +120,7 @@ python sound_tuning_auto_analysis_v1.py imag041 --dates 20261015 --dry-run   # p
 python sound_tuning_auto_analysis_v1.py imag041 --dates 20261015
 ```
 
-Options: `--areas`, `--only levels|multistim`, `--exclude-sessions`, `--pure-tone-level`, `--n-permutations`, `--skip-cell-reports`, `--no-fov-order` (sort FOVs by median BF/CF instead of FOV#), `--plane`. The plan and one log per step go to `<TEMP_OUTPUT_PATH>/evan/sound_tuning_auto_analysis/<subject>/<date_tag>/`. FOV# should follow the physical order along the tonotopic axis, because it sets the order of the level-series figures.
+Options: `--areas`, `--only levels|multistim`, `--exclude-sessions`, `--pure-tone-level`, `--n-permutations`, `--skip-cell-reports`, `--no-fov-order` (sort FOVs by median BF/CF instead of FOV#), `--plane`. The plan and one log per step go to `<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_auto_analysis/`. FOV# should follow the physical order along the tonotopic axis, because it sets the order of the level-series figures.
 
 ## Quick BF check during an experiment (`quick_bf_check_v1.py`)
 
@@ -122,7 +130,7 @@ Use it after a pure-tone session (70 dB recommended: the planned level of the ot
 python quick_bf_check_v1.py imag041 20261022 001
 ```
 
-It prints and saves (`<TEMP_OUTPUT_PATH>/evan/quick_bf_check_<session>/<subject>/<date>_<session>/`) the median BF of BF-eligible cells with a bootstrap 95% CI, the half-max centroid median, and the center that puts the most cells within ±0.5 octave. It also prints suggested `noisepair_center_freq` / `bandnoise_center_freq` (= median BF), `chord3t_F0` (= median BF; the chord spans BF to 4 × BF), and the fixed 2–40 kHz FM sweep. Each setting gets a clipping check at the planned levels (`--target-level`, `--noisepair-level`, `--tone-levels`), computed from the session's own left-speaker amplitudes and `--noise-amp-at-60db`. Figures: a report-style BF histogram (`bf_histogram_labeled.png` + `bf_histogram_unlabeled.tif`, same style as `posthoc_figures/bf_histogram_stack.py`, BF-eligible cells by default, `--hist-cells responsive` for all FDR-responsive cells, dashed line = target), BF histogram, normalized tuning raster sorted by BF, ROI map colored by BF, one page per 20 BF-eligible cells, and example traces. If the BF distribution has two clear peaks, it reports the two modes instead of the median, with one set of settings and clipping checks per mode. The test smooths the log2 BF values (0.3-octave kernel) and requires the two highest peaks to be at least 1 octave apart (`--mode-min-separation`), each to hold at least 20% of BF-eligible cells within ±0.5 octave (`--mode-min-fraction`), and the density between them to fall below 0.6 of the smaller peak (`--mode-max-dip`). It also warns when a single-peaked distribution is too spread for the median to represent the FOV, and when a target sits at the edge of the tested range. It uses the multistim v6 conventions; on imag041 20261015 it reproduced the level-series median BFs (sessions 004 and 015). ROI indices are those of the single-session Suite2p run.
+It prints and saves (`<TEMP_OUTPUT_PATH>/evan/<subject>/<date>/quick_bf_check/<session>/`) the median BF of BF-eligible cells with a bootstrap 95% CI, the half-max centroid median, and the center that puts the most cells within ±0.5 octave. It also prints suggested `noisepair_center_freq` / `bandnoise_center_freq` (= median BF), `chord3t_F0` (= median BF; the chord spans BF to 4 × BF), and the fixed 2–40 kHz FM sweep. Each setting gets a clipping check at the planned levels (`--target-level`, `--noisepair-level`, `--tone-levels`), computed from the session's own left-speaker amplitudes and `--noise-amp-at-60db`. Figures: a report-style BF histogram (`bf_histogram_labeled.png` + `bf_histogram_unlabeled.tif`, same style as `posthoc_figures/bf_histogram_stack.py`, BF-eligible cells by default, `--hist-cells responsive` for all FDR-responsive cells, dashed line = target), BF histogram, normalized tuning raster sorted by BF, ROI map colored by BF, one page per 20 BF-eligible cells, and example traces. If the BF distribution has two clear peaks, it reports the two modes instead of the median, with one set of settings and clipping checks per mode. The test smooths the log2 BF values (0.3-octave kernel) and requires the two highest peaks to be at least 1 octave apart (`--mode-min-separation`), each to hold at least 20% of BF-eligible cells within ±0.5 octave (`--mode-min-fraction`), and the density between them to fall below 0.6 of the smaller peak (`--mode-max-dip`). It also warns when a single-peaked distribution is too spread for the median to represent the FOV, and when a target sits at the edge of the tested range. It uses the multistim v6 conventions; on imag041 20261015 it reproduced the level-series median BFs (sessions 004 and 015). ROI indices are those of the single-session Suite2p run.
 
 ### Experiment-day steps (raw data → quick BF)
 
@@ -193,7 +201,7 @@ Default response-test permutations: `20000`.
 ### Main output structure
 
 ```text
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_area_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_area_analysis/<area>/
     session_selection.csv
     run_manifest.json
     session_outputs/
@@ -355,7 +363,7 @@ Default response-test permutations: `20000`.
 ### Main output structure
 
 ```text
-<TEMP_OUTPUT_PATH>/evan/am_tuning_area_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/am_tuning_area_analysis/<area>/
     session_selection.csv
     run_manifest.json
     tuningFreq/
@@ -544,7 +552,7 @@ Default response-test permutations: `4096`.
 ### Main output structure
 
 ```text
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_fov_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_fov_analysis/<area>/
     fov_manifest.csv
     run_manifest.json
     failures.json
@@ -707,7 +715,7 @@ All options are the same as in the main pipeline, including `--dry-run`. The sta
   - FOV median BF grouped by the brainArea subfield label (for example `lowFreq` vs `highFreq`), with FOV as the replicate.
 
   The cell-level tests describe BF differences between FOVs, i.e. tonotopic position. They are not GREEN/YELLOW inference.
-- **Outputs** go under `<TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_dualF0_{fov_analysis,area_layer_green_yellow_analysis,cross_area_cellclass_analysis}/`.
+- **Outputs** go under `<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_dualF0_{fov_analysis,area_layer_green_yellow_analysis,cross_area_cellclass_analysis}/`.
 
 ---
 
@@ -732,10 +740,10 @@ python sound_tuning_pure_tone_levels_fov_analysis_v2.py imag041 --area A1 --date
 python sound_tuning_pure_tone_levels_fov_analysis_v2.py imag041 --area A1 --dates 20261008
 python sound_tuning_pure_tone_levels_fov_analysis_v2.py imag041 --area A1 --dates 20261015 --sessions 001-004 012-015
 python posthoc_figures/bf_level_figures.py \
-    <TEMP_OUTPUT_PATH>/evan/sound_tuning_pure_tone_levels_fov_analysis/imag041 --date 20261008 --areas A1 \
+    <TEMP_OUTPUT_PATH>/evan/imag041/20261008/sound_tuning_pure_tone_levels_fov_analysis --areas A1 \
     --fov-order A1=0,1,2,3,4
 python posthoc_figures/bf_level_tonotopy.py \
-    <TEMP_OUTPUT_PATH>/evan/sound_tuning_pure_tone_levels_fov_analysis/imag041 --date 20261008 --areas A1 \
+    <TEMP_OUTPUT_PATH>/evan/imag041/20261008/sound_tuning_pure_tone_levels_fov_analysis --areas A1 \
     --fov-order A1=0,1,2,3,4
 ```
 
@@ -760,7 +768,7 @@ Options: `--n-permutations` (responsiveness, default 4096), `--n-shift-permutati
 ### Outputs
 
 ```text
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_pure_tone_levels_fov_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_pure_tone_levels_fov_analysis/<area>/
     fov_manifest.csv, run_manifest.json, failures.json
     fov_outputs/<date>_FOV###/
         *_pure_tones_<N>dB_trial_response_archive_levels_v1.npz   (schema_version pure_tone_levels_v1, level_db)
@@ -786,8 +794,8 @@ Options: `--n-permutations` (responsiveness, default 4096), `--n-shift-permutati
             threshold_and_CF.png
             *.csv, BF_across_levels_statistics.json
         REPORT.txt
-<TEMP_OUTPUT_PATH>/evan/posthoc_figures/bf_levels/   (bf_level_figures.py; labeled PNG + unlabeled TIFF)
-<TEMP_OUTPUT_PATH>/evan/posthoc_figures/bf_levels_tonotopy/   (bf_level_tonotopy.py)
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/posthoc_figures/bf_levels/   (bf_level_figures.py; labeled PNG + unlabeled TIFF)
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/posthoc_figures/bf_levels_tonotopy/   (bf_level_tonotopy.py)
     <subject>_<date>_<area>_tonotopy_cells.csv          one row per cell: threshold (+ censored flag), CF,
                                                         center frequency and BF at threshold + 10 / + 20 dB, BF per level
     <subject>_<date>_<area>_tonotopy_FOV_summary.csv    cells, responsive, with CF, thresholds per level, median CF
@@ -859,7 +867,7 @@ A stricter secondary analysis tests each condition separately, applies BH-FDR ac
 ### Main outputs
 
 ```text
-<TEMP_OUTPUT_PATH>/evan/natural_sound_response_analysis/<subject>/<date>/<session>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date>/natural_sound_response_analysis/<session>/
     cell_results.csv
     condition_results.csv
     condition_summary.csv

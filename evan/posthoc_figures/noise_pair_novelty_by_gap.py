@@ -20,7 +20,7 @@ first-sound responses cancel in it.
 Example
 -------
 python posthoc_figures/noise_pair_novelty_by_gap.py \
-    /var/tmp/evan/sound_tuning_multistim_fov_analysis/imag041/A1/20261015
+    /var/tmp/evan/imag041/20261015/sound_tuning_multistim_fov_analysis/A1
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def contrast_by_gap(arc: dict, cells: np.ndarray) -> list[dict]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("run_dir", type=Path, help="multistim stage-1 folder <subject>/<area>/<date_tag>")
+    ap.add_argument("run_dir", type=Path, help="multistim stage-1 folder <subject>/<date_tag>/sound_tuning_multistim_fov_analysis/<area>")
     ap.add_argument("--trace-gaps", nargs="+", type=float, default=[0.4, 0.8])
     ap.add_argument("--equivalence-pct", type=float, default=20.0, help="+/- band, %% of the mean pair response")
     ap.add_argument("--out-dir", type=Path, default=None, help="default: <run_dir>/combined/selectivity_plots/noise_pair")

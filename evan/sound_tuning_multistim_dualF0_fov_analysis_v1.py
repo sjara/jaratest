@@ -24,7 +24,7 @@ Based on sound_tuning_multistim_fov_analysis_v4.py. Differences from the main pi
       divided by the cell's mean |chord response|.
 * Best-frequency comparisons across all FOVs of the analyzed area
   (combined/best_frequency_across_FOVs/).
-* Outputs go to <TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_dualF0_fov_analysis/...
+* Outputs go to <TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_dualF0_fov_analysis/...
   so they never overwrite the main pipeline.
 
 Original v4 description follows.
@@ -61,7 +61,7 @@ python sound_tuning_multistim_dualF0_fov_analysis_v1.py imag039 \
 
 Output
 ------
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_dualF0_fov_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_dualF0_fov_analysis/<area>/
     fov_manifest.csv
     run_manifest.json
     fov_outputs/<date>_FOV###/...
@@ -285,7 +285,7 @@ def save_json(path: Path, obj: Any) -> None:
 
 def output_dirs(subject: str, area: str, dates: list[str]) -> dict[str, Path]:
     tag = "_".join(dates)
-    root = Path(settings.TEMP_OUTPUT_PATH) / "evan" / OUTPUT_FAMILY / subject / area / tag
+    root = Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / tag / OUTPUT_FAMILY / area
     fov = root / "fov_outputs"
     combined = root / "combined"
     fov.mkdir(parents=True, exist_ok=True)

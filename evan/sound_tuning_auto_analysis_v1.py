@@ -34,7 +34,7 @@ python sound_tuning_auto_analysis_v1.py imag041 --dates 20261015             # r
 python sound_tuning_auto_analysis_v1.py imag041 --dates 20261015 --only levels
 
 Output: the plan (plan.json, plan.txt) and one log per step under
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_auto_analysis/<subject>/<date_tag>/; each analysis writes
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_auto_analysis/; each analysis writes
 to its usual output folder.
 """
 
@@ -228,8 +228,8 @@ def commands(plan: dict[str, Any], args: argparse.Namespace) -> list[tuple[str, 
         for area, a in sorted(plan["levels"].items()):
             out.append((f"levels_{area}", [py, str(HERE / LEVELS), args.subject, "--area", area, "--dates", *a["dates"],
                                            "--sessions", *_range_tokens(a["sessions"]), *s1]))
-            root = str(Path(settings.TEMP_OUTPUT_PATH) / "evan" / LEVELS_FAMILY / args.subject)
             date_tag = "_".join(a["dates"])
+            root = str(Path(settings.TEMP_OUTPUT_PATH) / "evan" / args.subject / date_tag / LEVELS_FAMILY)
             order = [] if args.no_fov_order else ["--fov-order", f"{area}=" + ",".join(str(f) for f in sorted(set(a["fovs"])))]
             for name, script in (("bf_figures", BF_FIGURES), ("bf_tonotopy", BF_TONOTOPY)):
                 out.append((f"{name}_{area}", [py, str(HERE / script), root, "--date", date_tag, "--areas", area, *order]))
@@ -291,7 +291,7 @@ def main() -> None:
     cmds = commands(plan, args)
     text = format_plan(rows, plan, cmds)
     print(text)
-    out = Path(settings.TEMP_OUTPUT_PATH) / "evan" / "sound_tuning_auto_analysis" / args.subject / "_".join(dates)
+    out = Path(settings.TEMP_OUTPUT_PATH) / "evan" / args.subject / "_".join(dates) / "sound_tuning_auto_analysis"
     out.mkdir(parents=True, exist_ok=True)
     (out / "plan.txt").write_text(text + "\n", encoding="utf-8")
     (out / "plan.json").write_text(json.dumps(ms.jsonable({"sessions": rows, "plan": plan,

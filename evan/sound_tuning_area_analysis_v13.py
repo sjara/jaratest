@@ -73,7 +73,7 @@ python sound_tuning_area_analysis_v13.py imag039 \
 
 Output root
 -----------
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_area_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_area_analysis/<area>/
     session_selection.csv
     run_manifest.json
     session_outputs/<date>_<session>/...
@@ -1171,10 +1171,10 @@ def build_output_dirs(
     root = (
         Path(settings.TEMP_OUTPUT_PATH)
         / "evan"
-        / "sound_tuning_area_analysis"
         / subject
-        / area
         / date_tag
+        / "sound_tuning_area_analysis"
+        / area
     )
     session_root = root / "session_outputs"
     combined = root / "combined"

@@ -90,7 +90,7 @@ Inspect session selection without loading imaging data:
 
 Outputs
 -------
-<TEMP_OUTPUT_PATH>/evan/natural_sound_response_analysis/<subject>/<date>/<session>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date>/natural_sound_response_analysis/<session>/
     cell_results.csv
     condition_results.csv
     condition_summary.csv
@@ -106,8 +106,8 @@ Outputs
     pooled_within_condition_variance_*.png
     ... QC figures ...
 
-A subject-level manifest is written under:
-<TEMP_OUTPUT_PATH>/evan/natural_sound_response_analysis/<subject>/
+The run manifest and session selection are written under:
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/natural_sound_response_analysis/
 
 Dependency
 ----------
@@ -1290,7 +1290,8 @@ def main() -> None:
     args=parse_args()
     info_file,sessions=load_info2p_sessions(args.subject)
     selected=select_sessions(sessions,args)
-    root=Path(settings.TEMP_OUTPUT_PATH)/"evan"/"natural_sound_response_analysis"/args.subject
+    evan_root=Path(settings.TEMP_OUTPUT_PATH)/"evan"
+    root=evan_root/args.subject/"_".join(args.dates)/"natural_sound_response_analysis"
     root.mkdir(parents=True,exist_ok=True)
 
     selection_rows=[]
@@ -1314,7 +1315,7 @@ def main() -> None:
 
     successes=[]; failures=[]
     for meta in selected:
-        outdir=root/str(meta["date"])/str(meta["session"])
+        outdir=evan_root/args.subject/str(meta["date"])/"natural_sound_response_analysis"/str(meta["session"])
         try:
             successes.append(analyze_session(meta,args,outdir))
             err=outdir/"ERROR.json"

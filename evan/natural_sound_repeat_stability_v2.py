@@ -103,7 +103,7 @@ Increase Monte-Carlo resamples:
 
 Outputs
 -------
-<TEMP_OUTPUT_PATH>/evan/natural_sound_repeat_stability/<subject>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/natural_sound_repeat_stability/
     included_archives.csv
     unit_full_repeat_statistics.csv
     per_unit_k_stability.csv
@@ -235,10 +235,13 @@ def scalar_float(x: np.ndarray) -> float:
 def discover_archives(args: argparse.Namespace) -> list[Path]:
     root=args.input_root
     if root is None:
-        root=Path(settings.TEMP_OUTPUT_PATH)/"evan"/"natural_sound_response_analysis"/args.subject
+        root=Path(settings.TEMP_OUTPUT_PATH)/"evan"/args.subject
     if not root.exists():
         raise FileNotFoundError(f"Input root does not exist: {root}")
-    candidates=sorted(root.glob("*/*/natural_sound_trial_responses.npz"))
+    # <subject>/<date>/natural_sound_response_analysis/<session>/ (current layout) or
+    # <root>/<date>/<session>/ (an --input-root in the old per-analysis layout)
+    candidates=sorted(set(root.glob("*/natural_sound_response_analysis/*/natural_sound_trial_responses.npz"))
+                      | set(root.glob("*/*/natural_sound_trial_responses.npz")))
     selected=[]
     dates=set(args.dates); sessions=set(args.sessions) if args.sessions else None
     areas=set(args.areas) if args.areas else None
@@ -584,7 +587,7 @@ def main()->None:
 
     outroot=args.output_root
     if outroot is None:
-        outroot=Path(settings.TEMP_OUTPUT_PATH)/"evan"/"natural_sound_repeat_stability"/args.subject/"_".join(args.dates)
+        outroot=Path(settings.TEMP_OUTPUT_PATH)/"evan"/args.subject/"_".join(args.dates)/"natural_sound_repeat_stability"
     outroot.mkdir(parents=True,exist_ok=True)
     pd.DataFrame(archive_meta).to_csv(outroot/"included_archives.csv",index=False)
 

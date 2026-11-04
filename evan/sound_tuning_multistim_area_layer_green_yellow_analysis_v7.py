@@ -139,10 +139,10 @@ def parse_args():
 def date_tag(dates): return "_".join(map(str,dates))
 
 def input_csv(subject,area,dates):
-    return Path(settings.TEMP_OUTPUT_PATH)/"evan"/"sound_tuning_multistim_fov_analysis"/subject/area/date_tag(dates)/"combined"/"combined_cell_results.csv"
+    return Path(settings.TEMP_OUTPUT_PATH)/"evan"/subject/date_tag(dates)/"sound_tuning_multistim_fov_analysis"/area/"combined"/"combined_cell_results.csv"
 
 def output_root(subject,dates):
-    return Path(settings.TEMP_OUTPUT_PATH)/"evan"/"sound_tuning_multistim_area_layer_green_yellow_analysis"/subject/date_tag(dates)
+    return Path(settings.TEMP_OUTPUT_PATH)/"evan"/subject/date_tag(dates)/"sound_tuning_multistim_area_layer_green_yellow_analysis"
 
 def jsonable(x):
     if isinstance(x,dict): return {str(k):jsonable(v) for k,v in x.items()}

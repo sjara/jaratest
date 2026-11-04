@@ -66,7 +66,7 @@ PREREQUISITE OUTPUTS
 --------------------
 For each requested area and tuning mode, this script expects:
 
-<TEMP_OUTPUT_PATH>/evan/am_tuning_area_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/am_tuning_area_analysis/<area>/
     <tuning_mode>/combined/combined_cell_results.csv
     <tuning_mode>/combined/combined_condition_results.csv
 
@@ -215,8 +215,8 @@ def date_tag(dates: Iterable[str]) -> str:
 
 def area_mode_dir(subject: str, area: str, dates: list[str], mode: str) -> Path:
     return (
-        Path(settings.TEMP_OUTPUT_PATH) / "evan" / "am_tuning_area_analysis"
-        / subject / area / date_tag(dates) / mode / "combined"
+        Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / date_tag(dates)
+        / "am_tuning_area_analysis" / area / mode / "combined"
     )
 
 
@@ -230,8 +230,8 @@ def expected_area_condition_csv(subject: str, area: str, dates: list[str], mode:
 
 def output_root(subject: str, dates: list[str]) -> Path:
     return (
-        Path(settings.TEMP_OUTPUT_PATH) / "evan" / "am_tuning_area_layer_green_yellow_analysis"
-        / subject / date_tag(dates)
+        Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / date_tag(dates)
+        / "am_tuning_area_layer_green_yellow_analysis"
     )
 
 
@@ -1270,7 +1270,7 @@ def main() -> None:
     print(f"Areas:   {', '.join(areas)}")
     print(f"Modes:   {', '.join(modes)}")
     print("Layers:  L2/3 = 100 <= depth < 300 um; L4/5 = 300 <= depth <= 600 um")
-    print(f"Input root:  {Path(settings.TEMP_OUTPUT_PATH)/'evan'/'am_tuning_area_analysis'}")
+    print(f"Input root:  {Path(settings.TEMP_OUTPUT_PATH)/'evan'/args.subject/date_tag(args.dates)/'am_tuning_area_analysis'}")
     print(f"Output root: {outroot}")
     print("\nExpected inputs:")
     any_missing=False

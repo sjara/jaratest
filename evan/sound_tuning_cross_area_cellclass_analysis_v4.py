@@ -162,13 +162,13 @@ def date_tag(dates: Iterable[str]) -> str:
 
 
 def expected_area_csv(subject: str, area: str, dates: list[str]) -> Path:
-    return (Path(settings.TEMP_OUTPUT_PATH) / "evan" / "sound_tuning_area_analysis" /
-            subject / area / date_tag(dates) / "combined" / "combined_cell_results.csv")
+    return (Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / date_tag(dates) /
+            "sound_tuning_area_analysis" / area / "combined" / "combined_cell_results.csv")
 
 
 def output_root(subject: str, dates: list[str]) -> Path:
     return (Path(settings.TEMP_OUTPUT_PATH) / "evan" /
-            "sound_tuning_cross_area_cellclass_analysis" / subject / date_tag(dates))
+            subject / date_tag(dates) / "sound_tuning_cross_area_cellclass_analysis")
 
 
 # =============================================================================

@@ -57,7 +57,7 @@ PREREQUISITE OUTPUTS
 --------------------
 For each requested area and tuning mode, this script expects:
 
-<TEMP_OUTPUT_PATH>/evan/am_tuning_area_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/am_tuning_area_analysis/<area>/
     <tuning_mode>/combined/combined_cell_results.csv
     <tuning_mode>/combined/combined_condition_results.csv
 
@@ -386,8 +386,8 @@ def p_text(p: float) -> str:
 
 def area_mode_dir(subject: str, area: str, dates: list[str], mode: str) -> Path:
     return (
-        Path(settings.TEMP_OUTPUT_PATH) / "evan" / "am_tuning_area_analysis"
-        / subject / area / date_tag(dates) / mode / "combined"
+        Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / date_tag(dates)
+        / "am_tuning_area_analysis" / area / mode / "combined"
     )
 
 
@@ -401,8 +401,8 @@ def expected_area_condition_csv(subject: str, area: str, dates: list[str], mode:
 
 def output_root(subject: str, dates: list[str]) -> Path:
     return (
-        Path(settings.TEMP_OUTPUT_PATH) / "evan" / "am_tuning_cross_area_cellclass_analysis"
-        / subject / date_tag(dates)
+        Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / date_tag(dates)
+        / "am_tuning_cross_area_cellclass_analysis"
     )
 
 
@@ -1077,7 +1077,7 @@ def main() -> None:
     outroot=output_root(subject,dates)
     print("="*78); print("AM_TUNING CROSS-AREA CELL-CLASS ANALYSIS"); print("="*78)
     print(f"Subject: {subject}"); print(f"Dates:   {', '.join(dates)}"); print(f"Areas:   {', '.join(areas)}"); print(f"Modes:   {', '.join(modes)}")
-    print(f"Input root:  {Path(settings.TEMP_OUTPUT_PATH)/'evan'/'am_tuning_area_analysis'}"); print(f"Output root: {outroot}")
+    print(f"Input root:  {Path(settings.TEMP_OUTPUT_PATH)/'evan'/args.subject/date_tag(args.dates)/'am_tuning_area_analysis'}"); print(f"Output root: {outroot}")
     print("\nExpected inputs:")
     all_paths={}
     for mode in modes:

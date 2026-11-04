@@ -37,7 +37,7 @@ Example
 python quick_bf_check_v1.py imag041 20261022 001
 python quick_bf_check_v1.py imag041 20261022 001 --target-level 70 --tone-levels 70 75
 
-Output: <TEMP_OUTPUT_PATH>/evan/quick_bf_check_<session>/<subject>/<date>_<session>/
+Output: <TEMP_OUTPUT_PATH>/evan/<subject>/<date>/quick_bf_check/<session>/
     quick_bf_summary.png         BF histograms with median/CI, responsiveness by frequency,
                                  normalized tuning raster sorted by BF, ROI map colored by BF,
                                  suggested settings + QC
@@ -251,7 +251,7 @@ def suggestions(bf: float) -> dict:
 
 def main() -> None:
     args = parse_args()
-    out = args.out_dir or Path(settings.TEMP_OUTPUT_PATH) / "evan" / f"quick_bf_check_{args.session}" / args.subject / f"{args.date}_{args.session}"
+    out = args.out_dir or Path(settings.TEMP_OUTPUT_PATH) / "evan" / args.subject / args.date / "quick_bf_check" / args.session
     (out / "cell_tuning_pages").mkdir(parents=True, exist_ok=True)
     d = twophotonanalysis.TwoPhoton(args.subject, args.date, args.session, args.plane, paradigm=ms.PARADIGM)
     b = d.bdata

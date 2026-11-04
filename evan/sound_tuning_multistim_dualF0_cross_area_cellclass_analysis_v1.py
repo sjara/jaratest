@@ -4,8 +4,8 @@ ALTERNATE ANALYSIS BRANCH (dual-F0 chords) -- experimental until results are rev
 
 Based on sound_tuning_multistim_cross_area_cellclass_analysis_v5.py.
 Prerequisite: sound_tuning_multistim_dualF0_fov_analysis_v1.py for each area.
-Reads   <TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_dualF0_fov_analysis/...
-Writes  <TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_dualF0_cross_area_cellclass_analysis/...
+Reads   <TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_dualF0_fov_analysis/...
+Writes  <TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_dualF0_cross_area_cellclass_analysis/...
 Differences from v5: chord_lowF0 / chord_highF0 are separate sound blocks, and the
 combined dual-F0 harmonic selectivity indices (frequency-matched = primary,
 BF-residual = sensitivity) are compared across areas (FOV-primary and pooled-cell
@@ -95,8 +95,8 @@ def parse_args():
  p.add_argument("--trial-reduction-resamples",type=int,default=500); p.add_argument("--trial-reduction-response-permutations",type=int,default=512); p.add_argument("--trial-reduction-seed",type=int,default=20260910)
  p.add_argument("--skip-trial-reduction",action="store_true"); p.add_argument("--dry-run",action="store_true"); return p.parse_args()
 def tag(d): return "_".join(map(str,d))
-def input_csv(subject,area,dates): return Path(settings.TEMP_OUTPUT_PATH)/"evan"/INPUT_FAMILY/subject/area/tag(dates)/"combined"/"combined_cell_results.csv"
-def output_root(subject,dates): return Path(settings.TEMP_OUTPUT_PATH)/"evan"/OUTPUT_FAMILY/subject/tag(dates)
+def input_csv(subject,area,dates): return Path(settings.TEMP_OUTPUT_PATH)/"evan"/subject/tag(dates)/INPUT_FAMILY/area/"combined"/"combined_cell_results.csv"
+def output_root(subject,dates): return Path(settings.TEMP_OUTPUT_PATH)/"evan"/subject/tag(dates)/OUTPUT_FAMILY
 def jsonable(x):
  if isinstance(x,dict): return {str(k):jsonable(v) for k,v in x.items()}
  if isinstance(x,(list,tuple)): return [jsonable(v) for v in x]

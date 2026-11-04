@@ -10,7 +10,7 @@ instead (e.g. nominal tonotopic position from info2p); those files get an _FOVor
 
 Example:
     python bf_histogram_stack.py \
-        /path/to/sound_tuning_multistim_dualF0_fov_analysis/imag039 --date 20260924
+        /var/tmp/evan/imag039/20260924/sound_tuning_multistim_dualF0_fov_analysis
 """
 import argparse
 import glob
@@ -106,22 +106,23 @@ def draw_area(use, freqs_hz, area, labeled, out_path, fov_nums=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("subject_dir", type=Path, help="stage-1 output folder for one subject (contains A1/, AAF/, ...)")
-    ap.add_argument("--date", required=True, help="date tag folder, e.g. 20260924")
+    ap.add_argument("subject_dir", type=Path, help="stage-1 analysis folder <TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/<analysis> (contains A1/, AAF/, ...)")
+    ap.add_argument("--date", default=None, help="date tag for file names (default: the analysis folder's parent, e.g. 20261008)")
     ap.add_argument("--areas", nargs="+", default=["A1", "AAF"])
     ap.add_argument("--out-dir", type=Path, default=None,
                     help="default: <run folder>/posthoc_figures/best_frequency_stacks")
     ap.add_argument("--fov-order", nargs="+", default=[], metavar="AREA=FOV,FOV,...",
                     help="explicit top-to-bottom FOV# order for an area, e.g. AAF=5,6,7,8")
     args = ap.parse_args()
+    args.date = args.date or args.subject_dir.resolve().parent.name
     fov_orders = {k: [int(v) for v in vals.split(",")]
                   for k, vals in (item.split("=", 1) for item in args.fov_order)}
 
-    out_dir = args.out_dir or args.subject_dir.parent.parent / "posthoc_figures" / "best_frequency_stacks"
+    out_dir = args.out_dir or args.subject_dir.parent / "posthoc_figures" / "best_frequency_stacks"
     out_dir.mkdir(parents=True, exist_ok=True)
     provenance = {"subject_dir": str(args.subject_dir), "date": args.date, "areas": {}}
     for area in args.areas:
-        area_dir = args.subject_dir / area / args.date
+        area_dir = args.subject_dir / area
         cells = pd.read_csv(area_dir / "combined" / "combined_cell_results.csv")
         bf = pd.to_numeric(cells["pure_best_frequency_hz"], errors="coerce")
         use = cells[cells["pure_responsive_fdr"].fillna(False).astype(bool) & bf.notna()].copy()

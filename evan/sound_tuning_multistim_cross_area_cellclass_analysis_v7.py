@@ -111,8 +111,8 @@ def parse_args():
  p.add_argument("--trial-reduction-resamples",type=int,default=500); p.add_argument("--trial-reduction-response-permutations",type=int,default=512); p.add_argument("--trial-reduction-seed",type=int,default=20260910)
  p.add_argument("--skip-trial-reduction",action="store_true"); p.add_argument("--dry-run",action="store_true"); return p.parse_args()
 def tag(d): return "_".join(map(str,d))
-def input_csv(subject,area,dates): return Path(settings.TEMP_OUTPUT_PATH)/"evan"/"sound_tuning_multistim_fov_analysis"/subject/area/tag(dates)/"combined"/"combined_cell_results.csv"
-def output_root(subject,dates): return Path(settings.TEMP_OUTPUT_PATH)/"evan"/"sound_tuning_multistim_cross_area_cellclass_analysis"/subject/tag(dates)
+def input_csv(subject,area,dates): return Path(settings.TEMP_OUTPUT_PATH)/"evan"/subject/tag(dates)/"sound_tuning_multistim_fov_analysis"/area/"combined"/"combined_cell_results.csv"
+def output_root(subject,dates): return Path(settings.TEMP_OUTPUT_PATH)/"evan"/subject/tag(dates)/"sound_tuning_multistim_cross_area_cellclass_analysis"
 def jsonable(x):
  if isinstance(x,dict): return {str(k):jsonable(v) for k,v in x.items()}
  if isinstance(x,(list,tuple)): return [jsonable(v) for v in x]

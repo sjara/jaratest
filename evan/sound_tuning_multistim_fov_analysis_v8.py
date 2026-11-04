@@ -113,7 +113,7 @@ python sound_tuning_multistim_fov_analysis_v8.py imag039 \
 
 Output
 ------
-<TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_fov_analysis/<subject>/<area>/<date_tag>/
+<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_fov_analysis/<area>/
     fov_manifest.csv
     run_manifest.json
     fov_outputs/<date>_FOV###/...
@@ -398,7 +398,7 @@ def save_json(path: Path, obj: Any) -> None:
 
 def output_dirs(subject: str, area: str, dates: list[str]) -> dict[str, Path]:
     tag = "_".join(dates)
-    root = Path(settings.TEMP_OUTPUT_PATH) / "evan" / "sound_tuning_multistim_fov_analysis" / subject / area / tag
+    root = Path(settings.TEMP_OUTPUT_PATH) / "evan" / subject / tag / "sound_tuning_multistim_fov_analysis" / area
     fov = root / "fov_outputs"
     combined = root / "combined"
     fov.mkdir(parents=True, exist_ok=True)

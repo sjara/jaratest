@@ -4,8 +4,8 @@ ALTERNATE ANALYSIS BRANCH (dual-F0 chords) -- experimental until results are rev
 
 Based on sound_tuning_multistim_area_layer_green_yellow_analysis_v5.py.
 Prerequisite: sound_tuning_multistim_dualF0_fov_analysis_v1.py for each area.
-Reads   <TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_dualF0_fov_analysis/...
-Writes  <TEMP_OUTPUT_PATH>/evan/sound_tuning_multistim_dualF0_area_layer_green_yellow_analysis/...
+Reads   <TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_dualF0_fov_analysis/...
+Writes  <TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_multistim_dualF0_area_layer_green_yellow_analysis/...
 Differences from v5: the two chord F0 blocks (chord_lowF0 / chord_highF0) are analyzed
 as separate sound blocks, and the combined dual-F0 harmonic selectivity indices
 (frequency-matched = primary, BF-residual = sensitivity) get dedicated GREEN vs YELLOW
@@ -110,10 +110,10 @@ def parse_args():
 def date_tag(dates): return "_".join(map(str,dates))
 
 def input_csv(subject,area,dates):
-    return Path(settings.TEMP_OUTPUT_PATH)/"evan"/INPUT_FAMILY/subject/area/date_tag(dates)/"combined"/"combined_cell_results.csv"
+    return Path(settings.TEMP_OUTPUT_PATH)/"evan"/subject/date_tag(dates)/INPUT_FAMILY/area/"combined"/"combined_cell_results.csv"
 
 def output_root(subject,dates):
-    return Path(settings.TEMP_OUTPUT_PATH)/"evan"/OUTPUT_FAMILY/subject/date_tag(dates)
+    return Path(settings.TEMP_OUTPUT_PATH)/"evan"/subject/date_tag(dates)/OUTPUT_FAMILY
 
 def jsonable(x):
     if isinstance(x,dict): return {str(k):jsonable(v) for k,v in x.items()}
