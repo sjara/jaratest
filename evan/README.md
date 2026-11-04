@@ -31,9 +31,9 @@ For new analyses, use the most recent version listed below unless you specifical
 | `am_tuning` cross-area analysis | `am_tuning_cross_area_cellclass_analysis_v5.py` | Compare A1/AAF/A2 within GREEN or YELLOW cells |
 | Quick BF check during an experiment | `quick_bf_check_v1.py` | Median BF of one pure-tone session (about 20 s after single-session Suite2p) with suggested centers / chord F0 and clipping checks |
 | Automatic planner / runner | `sound_tuning_auto_analysis_v1.py` | Detect the sounds in each FOV and run the level-series and/or multistim analyses |
-| Multistim FOV analysis (stage 1) | `sound_tuning_multistim_fov_analysis_v7.py` | Analyze matched pure-tone, chord, FM, FM fixed-range, band-noise, and noise-pair blocks from the same FOV; each single-cell panel notes the cell's BF (every pure-tone level), BF offset from the sound's center, and selectivity index |
-| Multistim GREEN vs YELLOW by layer (stage 2) | `sound_tuning_multistim_area_layer_green_yellow_analysis_v6.py` | Compare GREEN/YELLOW cells within area and layer using FOV-level inference |
-| Multistim cross-area analysis (stage 3) | `sound_tuning_multistim_cross_area_cellclass_analysis_v6.py` | Compare A1/AAF/A2 separately within GREEN and YELLOW cells |
+| Multistim FOV analysis (stage 1) | `sound_tuning_multistim_fov_analysis_v8.py` | Analyze matched pure-tone, chord, FM, FM fixed-range, band-noise, noise-pair, AM-noise, and fading-noise blocks from the same FOV; each single-cell panel notes the cell's BF (every pure-tone level), BF offset from the sound's center, and selectivity index |
+| Multistim GREEN vs YELLOW by layer (stage 2) | `sound_tuning_multistim_area_layer_green_yellow_analysis_v7.py` | Compare GREEN/YELLOW cells within area and layer using FOV-level inference (all stage-1 v8 blocks) |
+| Multistim cross-area analysis (stage 3) | `sound_tuning_multistim_cross_area_cellclass_analysis_v7.py` | Compare A1/AAF/A2 separately within GREEN and YELLOW cells (all stage-1 v8 blocks) |
 | Pure-tone level series (stage 1) | `sound_tuning_pure_tone_levels_fov_analysis_v2.py` | BF / threshold / CF across sound levels in the same cells (section 3c) |
 | Natural-sound response analysis | `natural_sound_response_analysis_v2.py` | Analyze natural-sound responsiveness and same-condition repeat variability |
 | Natural-sound repeat stability | `natural_sound_repeat_stability_v2.py` | Estimate how stable mean and variance estimates are as repeat count changes |
@@ -123,6 +123,22 @@ python quick_bf_check_v1.py imag041 20261022 001
 ```
 
 It prints and saves (`<TEMP_OUTPUT_PATH>/evan/quick_bf_check_<session>/<subject>/<date>_<session>/`) the median BF of BF-eligible cells with a bootstrap 95% CI, the half-max centroid median, and the center that puts the most cells within ±0.5 octave. It also prints suggested `noisepair_center_freq` / `bandnoise_center_freq` (= median BF), `chord3t_F0` (= median BF; the chord spans BF to 4 × BF), and the fixed 2–40 kHz FM sweep. Each setting gets a clipping check at the planned levels (`--target-level`, `--noisepair-level`, `--tone-levels`), computed from the session's own left-speaker amplitudes and `--noise-amp-at-60db`. Figures: a report-style BF histogram (`bf_histogram_labeled.png` + `bf_histogram_unlabeled.tif`, same style as `posthoc_figures/bf_histogram_stack.py`, BF-eligible cells by default, `--hist-cells responsive` for all FDR-responsive cells, dashed line = target), BF histogram, normalized tuning raster sorted by BF, ROI map colored by BF, one page per 20 BF-eligible cells, and example traces. If the BF distribution has two clear peaks, it reports the two modes instead of the median, with one set of settings and clipping checks per mode. The test smooths the log2 BF values (0.3-octave kernel) and requires the two highest peaks to be at least 1 octave apart (`--mode-min-separation`), each to hold at least 20% of BF-eligible cells within ±0.5 octave (`--mode-min-fraction`), and the density between them to fall below 0.6 of the smaller peak (`--mode-max-dip`). It also warns when a single-peaked distribution is too spread for the median to represent the FOV, and when a target sits at the edge of the tested range. It uses the multistim v6 conventions; on imag041 20261015 it reproduced the level-series median BFs (sessions 004 and 015). ROI indices are those of the single-session Suite2p run.
+
+### Experiment-day steps (raw data → quick BF)
+
+The full checklist, with an info2p entry template, is in `EXPERIMENT_DAY_quick_bf_steps.txt`. Short version (`SUBJ DATE SID`, e.g. `imag039 20261029 001`; suite2p2026 virtualenv):
+
+1. Copy `SUBJ_DATE_SID.sbx` / `.mat` to `TWOPHOTON_RAW_PATH/SUBJ/DATE/` (the external drive) and save the behavior file.
+2. Add the session to `jarainfo/info2p/SUBJ_info2p.py`. `twophoton_preprocess.py` reads its `'pmt'` list (`[0]` or `[0,1]`) and stops with "No info2p entry found" without it.
+3. Single-session Suite2p (about 2.5 min). With one session it writes straight to `TWOPHOTON_PATH/SUBJ_processed/DATE/SID/`, where the quick check reads, so there is no split step. Then copy `SUBJ_DATE_SID.mat` from the raw folder into `SID/`: the quick check reads it there.
+   ```bash
+   cd ~/src/jaratoolbox/scripts
+   python twophoton_preprocess.py SUBJ DATE SID --dry-run
+   python twophoton_preprocess.py SUBJ DATE SID
+   ```
+4. `python quick_bf_check_v1.py SUBJ DATE SID` (from `jaratest/evan`).
+
+After the experiment, the concatenated run of each FOV (`twophoton_preprocess.py SUBJ DATE 001-002-003 --settings s2p_settings_evan.py`, curation in the Suite2p GUI, then `twophoton_split.py`) overwrites the single-session `SID/` folders. That is expected: stage 1 uses the concatenated, split results. Rename the quick-check `SID/suite2p/` first (e.g. `suite2p_quickcheck_single/`), because the split leaves that run's other files (such as `redcell.npy`) next to the new ones. The split does not copy the Scanbox `.mat` files; copy `SUBJ_DATE_SID.mat` into every `SID/` folder.
 
 ---
 
@@ -433,7 +449,9 @@ This workflow analyzes the newer `sound_tuning` blocks:
 - `fm_tones` / `fm_sounds` / `fm` (fixed-duration FM sweeps);
 - `fm_range` (FM sweeps over a fixed frequency range; behavior stim type `FM_fixed_range`), v6 and later;
 - `band_noise` (`Band_noise`), v6 and later;
-- `noise_pair` (`Noise_pair`), v6 and later.
+- `noise_pair` (`Noise_pair`), v6 and later;
+- `am_noise` (`AM_noise`), v8 and later;
+- `fading_noise` (`Fading_noise`), v8 and later.
 
 From v6 the block type comes from the behavior file (`current_stim_type`), not the sessionLabel, so labels such as `fm_sounds_frange_60dB` need no alias.
 
@@ -443,20 +461,20 @@ It is designed for blocks acquired without moving the two-photon field of view a
 
 | Stage | Script |
 |---|---|
-| 1. FOV analysis (run once per area) | `sound_tuning_multistim_fov_analysis_v7.py` |
-| 2. GREEN vs YELLOW within area and layer | `sound_tuning_multistim_area_layer_green_yellow_analysis_v6.py` |
-| 3. Cross-area comparison | `sound_tuning_multistim_cross_area_cellclass_analysis_v6.py` |
+| 1. FOV analysis (run once per area) | `sound_tuning_multistim_fov_analysis_v8.py` |
+| 2. GREEN vs YELLOW within area and layer | `sound_tuning_multistim_area_layer_green_yellow_analysis_v7.py` |
+| 3. Cross-area comparison | `sound_tuning_multistim_cross_area_cellclass_analysis_v7.py` |
 
 Example run for two areas:
 
 ```bash
-python sound_tuning_multistim_fov_analysis_v7.py imag039 --area A1 --dates 20260910
-python sound_tuning_multistim_fov_analysis_v7.py imag039 --area AAF --dates 20260910
-python sound_tuning_multistim_area_layer_green_yellow_analysis_v6.py imag039 --dates 20260910 --areas A1 AAF
-python sound_tuning_multistim_cross_area_cellclass_analysis_v6.py imag039 --dates 20260910 --areas A1 AAF
+python sound_tuning_multistim_fov_analysis_v8.py imag039 --area A1 --dates 20260910
+python sound_tuning_multistim_fov_analysis_v8.py imag039 --area AAF --dates 20260910
+python sound_tuning_multistim_area_layer_green_yellow_analysis_v7.py imag039 --dates 20260910 --areas A1 AAF
+python sound_tuning_multistim_cross_area_cellclass_analysis_v7.py imag039 --dates 20260910 --areas A1 AAF
 ```
 
-Stages 2 and 3 read the stage 1 outputs, so run stage 1 (v7; v6 or v5 for an earlier result) for every area of interest before running the v6 scripts. v7 keeps the v6 columns and archive schema, so the v6 downstream scripts read it unchanged. Stage 2/3 v6 analyze pure tones, chords, and fixed-duration FM only; the fm_range / band_noise / noise_pair columns are ignored by them. Stage 1 writes to the same output folder regardless of version, so a v5 run overwrites earlier stage 1 outputs for the same subject, area, and dates. The v6 downstream scripts keep the v2b fixes for FOVs that lack a sound block: cells with no data for a block are excluded from that block's plots, rasters, and statistics.
+Stages 2 and 3 read the stage 1 outputs, so run stage 1 (v8; v7, v6 or v5 for an earlier result) for every area of interest before running the downstream scripts. v8 keeps the v6/v7 columns and archive schema and adds the `am_` / `fade_` columns. Stage 2/3 v7 analyze every stage-1 v8 block present in the data; stage 2/3 v6 (pure tones, chords, and fixed-duration FM only) still read v8 output for those three blocks. Stage 1 writes to the same output folder regardless of version, so a v5 run overwrites earlier stage 1 outputs for the same subject, area, and dates. The v6 downstream scripts keep the v2b fixes for FOVs that lack a sound block: cells with no data for a block are excluded from that block's plots, rasters, and statistics.
 
 ### Required `info2p` FOV metadata
 
@@ -484,11 +502,11 @@ For older `info2p` files without `FOV#`, the script can infer provisional groups
 Run the FOV analysis once per area:
 
 ```bash
-python sound_tuning_multistim_fov_analysis_v7.py imag039 \
+python sound_tuning_multistim_fov_analysis_v8.py imag039 \
     --area A1 \
     --dates 20260910
 
-python sound_tuning_multistim_fov_analysis_v7.py imag039 \
+python sound_tuning_multistim_fov_analysis_v8.py imag039 \
     --area AAF \
     --dates 20260910
 ```
@@ -496,7 +514,7 @@ python sound_tuning_multistim_fov_analysis_v7.py imag039 \
 Check grouping without loading imaging data:
 
 ```bash
-python sound_tuning_multistim_fov_analysis_v7.py imag039 \
+python sound_tuning_multistim_fov_analysis_v8.py imag039 \
     --area A1 \
     --dates 20260910 \
     --dry-run
@@ -505,7 +523,7 @@ python sound_tuning_multistim_fov_analysis_v7.py imag039 \
 Legacy explicit grouping example:
 
 ```bash
-python sound_tuning_multistim_fov_analysis_v7.py imag039 \
+python sound_tuning_multistim_fov_analysis_v8.py imag039 \
     --area A1 \
     --dates 20260910 \
     --fov-groups 20260910:000-001-002 20260910:006-007
@@ -547,6 +565,17 @@ Default response-test permutations: `4096`.
         REPORT.txt
         ... combined figures ...
 ```
+
+### What is new in stage 1 v8 (and stage 2/3 v7)
+
+v8 analyzes the v7 blocks exactly as v7 does, with the same permutation seeds (`CHANGES_multistim_v8.txt`). New:
+
+- **AM noise** (`am_`): condition = AM rate (Hz, log2 axis). Primary index `am_lifetime_sparseness` (as for pure tones, on |R|); also `am_best_rate_hz` and `am_rate_fwhm_octaves`.
+- **Fading noise** (`fade_`): white noise ramping between `fade_intensity_low` and `fade_intensity_high` over the sound; condition 0 = Fade_in, 1 = Fade_out. Primary index `fade_in_vs_fade_out_selectivity` SI_fade = (R_in − R_out) / (|R_in| + |R_out|), +1 = prefers the rising level (same definition as `sound_tuning_area_analysis_v13.py`). Also `fade_in_response`, `fade_out_response`, `fade_preferred_direction`. `level_db` in the manifest is the top of the ramp.
+- **Imaging that stopped before behavior** (fewer imaging events than trials, e.g. `nFrames` set for fewer trials) is no longer an error: up to 15 trailing behavior trials without an imaging event are dropped, and the timing QC must still pass on the rest. The count is in `fov_manifest.json` (`alignment.n_behavior_trials_dropped_trailing`) and printed. A missing event in the middle still fails the QC.
+- Two sessions of one sound type in an FOV still stop the run: pick one with `--exclude-sessions` (e.g. a rerun AM session).
+- The combined responsiveness figure wraps at 4 blocks per row.
+- **Stage 2/3 v7** add all eight blocks with stage 1's selectivity indices, condition axes and noise-pair line breaks; only blocks with data in a subset are analyzed, so the responsiveness Holm family spans the blocks present (stage 2 key `p_holm_blocks`, was `p_holm_3_blocks`). Stage 3's trial reduction recomputes the new blocks' metrics with the stage-1 formulas.
 
 ### What is new in stage 1 v7
 
@@ -606,7 +635,7 @@ An FOV may lack one or more sound blocks. Block-specific plots exclude cells wit
 After running the FOV analysis for the desired areas:
 
 ```bash
-python sound_tuning_multistim_area_layer_green_yellow_analysis_v6.py imag039 \
+python sound_tuning_multistim_area_layer_green_yellow_analysis_v7.py imag039 \
     --dates 20260910 \
     --areas A1 AAF
 ```
@@ -616,7 +645,7 @@ This script compares GREEN and YELLOW populations independently in each area x l
 ## Step 3: cross-area comparison
 
 ```bash
-python sound_tuning_multistim_cross_area_cellclass_analysis_v6.py imag039 \
+python sound_tuning_multistim_cross_area_cellclass_analysis_v7.py imag039 \
     --dates 20260910 \
     --areas A1 AAF
 ```
@@ -639,7 +668,7 @@ Optional controls:
 --dry-run
 ```
 
-Always run `sound_tuning_multistim_fov_analysis_v7.py` (or v6/v5) before the v6 downstream scripts. If only v1 outputs exist, they lack the condition-level mean/SEM traces that the `multistim_v2` archive schema added, so stage 1 must be rerun.
+Always run `sound_tuning_multistim_fov_analysis_v8.py` (or v7/v6/v5) before the downstream scripts. If only v1 outputs exist, they lack the condition-level mean/SEM traces that the `multistim_v2` archive schema added, so stage 1 must be rerun.
 
 ---
 
@@ -1045,9 +1074,9 @@ am_tuning_cross_area_cellclass_analysis_v5.py
 
 sound_tuning_auto_analysis_v1.py
 
-sound_tuning_multistim_fov_analysis_v7.py
-sound_tuning_multistim_area_layer_green_yellow_analysis_v6.py
-sound_tuning_multistim_cross_area_cellclass_analysis_v6.py
+sound_tuning_multistim_fov_analysis_v8.py
+sound_tuning_multistim_area_layer_green_yellow_analysis_v7.py
+sound_tuning_multistim_cross_area_cellclass_analysis_v7.py
 
 natural_sound_response_analysis_v2.py
 natural_sound_repeat_stability_v2.py

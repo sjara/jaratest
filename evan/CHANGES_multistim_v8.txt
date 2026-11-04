@@ -1,0 +1,63 @@
+Changes for sound_tuning_multistim_fov_analysis_v8.py and stage 2/3 v7 (2026-11-03)
+====================================================================================
+
+Stage 1 v8 (v7 is unchanged). The v7 blocks are analyzed exactly as in v7: same statistics, response
+windows, columns, archive schema (multistim_v2) and permutation seeds.
+
+1. Two new blocks, so every stim type of tkparadigms/sound_tuning.py is analyzed:
+     - am_noise (prefix am_; behavior stim type AM_noise): condition = current_AM_rate (Hz, log2
+       axis); primary index am_lifetime_sparseness (on |R|, as for pure tones); am_best_rate_hz,
+       am_rate_fwhm_octaves. Extras: AM_intensity_db.
+     - fading_noise (prefix fade_; Fading_noise): condition = index in FADE_DIRECTIONS
+       (0 = Fade_in, 1 = Fade_out); primary index fade_in_vs_fade_out_selectivity
+       SI_fade = (R_in - R_out) / (|R_in| + |R_out|) (+1 = prefers the rising level; same
+       definition as sound_tuning_area_analysis_v13.py); fade_in_response, fade_out_response,
+       fade_preferred_direction. Extras: fade_intensity_low_db / _high_db. level_db in the
+       manifests is fade_intensity_high (current_intensity is each trial's end level).
+   Both use the standard 0-1 s window (their sounds last stim_duration).
+   LEVEL_SUFFIX_RE also strips level ranges (fading_noise_45_68dB -> fading_noise).
+
+2. Imaging that stopped before the behavior session ended no longer fails the alignment: when there
+   are fewer imaging events than trials, the last behavior trials (at most
+   MAX_MISSING_TRAILING_TRIALS = 15) are dropped, and the timing QC must still pass on the remaining
+   trials (a missing event in the middle still fails). diag / fov_manifest.json alignment has
+   n_behavior_trials_used and n_behavior_trials_dropped_trailing; the block summary line prints it.
+   Archives hold only the trials used. First case: imag039 20261029 sessions 009 (349 of 350) and
+   010 (338 of 350), recorded with nFrames = 7550 for 350 trials.
+
+3. Seeds: v7 blocks use seed + 1009*k with k counted over v7 blocks only, so adding AM / fading
+   sessions to an FOV leaves the v7 blocks' p-values unchanged; new blocks use seed + 104729*j.
+
+4. The combined responsiveness figure wraps at 4 blocks per row.
+
+5. Stray TTL before the first sound (added 2026-11-03, after the first real v8 run): jaratoolbox
+   get_event_onset() takes the even-indexed Scanbox events as onsets, so one stray event before the
+   first trial flips the pairing and every "onset" becomes a sound offset. With a fixed sound
+   duration the onset-interval QC still passes. fix_leading_stray_ttl() compares the median gap
+   within pairs (sound) with the median gap between pairs (ISI); if the even-indexed gaps are the
+   longer ones it drops the first event. Recorded as alignment.n_leading_stray_events_dropped.
+   imag039 20261029: flags only 011 (AAF chord; event at frame 0; the chord response appeared
+   before t = 0 and 0 of 566 cells were responsive) and 015; the other 14 sessions are unchanged.
+   The other scripts that use get_event_onset() (v7 and earlier, level series, quick BF check,
+   ...) do not have this check.
+
+Stage 2 v7 (area x layer GREEN vs YELLOW) and stage 3 v7 (cross-area), from v6:
+   - All eight blocks (pure_tones, chord_tones, fm_tones, fm_range, band_noise, noise_pair,
+     am_noise, fading_noise) with stage 1's selectivity indices, metric families, preferences,
+     condition axes (condition_axis) and noise-pair lines broken between orders (_line).
+   - Only blocks with data in an area x layer (stage 2) or depth x class (stage 3) subset are
+     analyzed (blocks_present). The responsiveness Holm family therefore spans the blocks present
+     (stage 2 stats key p_holm_blocks, was p_holm_3_blocks). pure/chord/FM statistics are otherwise
+     unchanged.
+   - Stage 3 trial reduction recomputes every block's metrics from its trial archive
+     (block_metrics_from_curve, same formulas as stage 1 _block_specific_metrics).
+   - Responsiveness figures wrap at 4 blocks per row.
+   - The *_win0to1 sensitivity indices are not in the metric families (no Holm inflation).
+
+Validation: py_compile; v8 helpers on synthetic data (label parsing; alignment with 2 extra
+events, 1 and 12 missing trailing trials, 20 missing -> error, missing middle event -> QC failure;
+AM / fading metrics, column names, profile parsing, axes); v8 dry runs on imag039 20261029 A1
+(--exclude-sessions 005) and AAF (--exclude-sessions 015): 7 blocks per FOV. Stage 2/3 v7: synthetic
+stage-1 tables (2 areas x 2 FOVs, all 8 blocks, one FOV without fm_tones) through both mains
+(--skip-trial-reduction); stage 3 block_metrics_from_curve equals stage 1 _block_specific_metrics
+for every block.

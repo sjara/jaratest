@@ -1,0 +1,59 @@
+Experiment day: from a pure-tone session to the next blocks' frequencies (quick BF check)
+=====================================================================================
+
+Goal: right after a pure-tone session, get the FOV's median BF and use it to set the
+center frequency / chord F0 of the next sound blocks. Takes a few minutes per session.
+Run everything in the suite2p2026 virtualenv (~/.virtualenvs/suite2p2026/bin/python).
+Below, SUBJ = subject (e.g. imag039), DATE = YYYYMMDD, SID = 3-digit session (e.g. 001).
+
+1. Copy the raw data
+   .sbx and .mat to  TWOPHOTON_RAW_PATH/SUBJ/DATE/   (now /run/media/jarauser/Expansion/mim_jara_2p/)
+   named SUBJ_DATE_SID.sbx / SUBJ_DATE_SID.mat. Create the DATE folder if needed.
+   The behavior file must be saved too (the quick check aligns imaging events to it).
+
+2. Add the session to jarainfo/info2p/SUBJ_info2p.py
+   twophoton_preprocess.py reads the session's 'pmt' list from it (pmt [0] = green only,
+   [0,1] = green + red channel) and stops with "No info2p entry found" without it.
+   Template (fields as in the existing entries):
+
+   newSession = {'subject':subject, 'date':'DATE','session': 'SID', 'FOV#':1,
+                 'fps': 9.96, 'magnification': 2.0, 'depth': 150.0, 'angle': 44.1,
+                 'laserPower': 32,'wavelength': 920, 'nFrames': 5900,
+                 'brainArea': 'A1_lowFreq', 'sessionLabel': 'pure_tones_70dB',
+                 'pmt': [0,1], 'paradigm':'sound_tuning'}
+   sessions.append(newSession)
+
+3. Single-session Suite2p (separate terminal)
+   cd ~/src/jaratoolbox/scripts
+   python twophoton_preprocess.py SUBJ DATE SID --dry-run    # instant: checks info2p entry and paths
+   python twophoton_preprocess.py SUBJ DATE SID
+   With one session the output goes straight to TWOPHOTON_PATH/SUBJ_processed/DATE/SID/suite2p/plane0,
+   which is where the quick check reads it. No split step. About 2.5 min for a 19-GB .sbx.
+   Then copy the Scanbox .mat next to it (the quick check reads SID/SUBJ_DATE_SID.mat and fails
+   with FileNotFoundError otherwise; twophoton_split.py does not copy it either):
+   cp TWOPHOTON_RAW_PATH/SUBJ/DATE/SUBJ_DATE_SID.mat TWOPHOTON_PATH/SUBJ_processed/DATE/SID/
+
+4. Quick BF check
+   cd ~/src/jaratest/evan
+   python quick_bf_check_v1.py SUBJ DATE SID
+   Options: --target-level (chords/FM/band noise, default 70), --noisepair-level (default 60),
+   --tone-levels (clipping check, default 70 75), --hist-cells responsive.
+   Output: TEMP_OUTPUT_PATH/evan/quick_bf_check_SID/SUBJ/DATE_SID/ (summary JSON, cell CSV, figures).
+   Read: median BF (or two modes if bimodal), suggested noisepair_center_freq / bandnoise_center_freq /
+   chord3t_F0, clipping warnings, warnings about a spread-out BF distribution or a target at the
+   edge of the tested range. Use a 70 dB pure-tone session: 75 dB tones may clip (suspected on
+   imag041 20261022, to be confirmed with the microphone).
+
+After the experiment (full analysis)
+   - Concatenate each FOV's sessions (with your settings file), curate in the Suite2p GUI,
+     then split back into per-session folders:
+       python twophoton_preprocess.py SUBJ DATE 001-002-003 --settings s2p_settings_evan.py
+       python twophoton_split.py SUBJ DATE 001-002-003
+   - Before the split, rename the quick-check SID/suite2p/ folder (e.g. to
+     suite2p_quickcheck_single/): the split overwrites F/stat/iscell/ops but would leave that
+     run's other files (redcell.npy, ...) next to the new ones.
+   - The split does not copy the Scanbox .mat files: copy SUBJ_DATE_SID.mat from the raw folder
+     into every SID/ folder.
+   - Then multistim stage 1 v8 per area (README section 3), stages 2/3 v7, and posthoc figures such
+     as posthoc_figures/multistim_tuning_across_fovs.py.
+   Quick-check ROI indices belong to the single-session run, not to the concatenated run.

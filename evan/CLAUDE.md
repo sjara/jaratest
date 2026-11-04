@@ -29,13 +29,31 @@ Real runs need the lab data mounts (`settings.INFO2P_PATH`, `settings.TWOPHOTON_
 
 ## Automatic planner
 
-`sound_tuning_auto_analysis_v1.py SUBJECT --dates ... [--dry-run]` reads info2p plus each behavior file and decides what to run: the level series (+ both posthoc BF scripts, `--fov-order` = FOV# ascending) for FOVs with ≥ 2 pure-tone levels, multistim v6 for FOVs with any non-pure-tone block (the dual-F0 branch when an FOV has two chord F0s), and stages 2/3 only with a red channel (stage 3 also needs ≥ 2 areas). It imports block detection (`inspect_behavior_session`, `parse_session_filter`, ...) from `sound_tuning_multistim_fov_analysis_v6.py` on purpose (second deliberate cross-script import). Renaming those functions breaks it. When a new sound type is added, add it to v6's `STIM_TYPE_BLOCK` and to the planner. The planner still runs multistim v6, not v7 (moving it to v7 would be a planner v2).
+`sound_tuning_auto_analysis_v1.py SUBJECT --dates ... [--dry-run]` reads info2p plus each behavior file and decides what to run: the level series (+ both posthoc BF scripts, `--fov-order` = FOV# ascending) for FOVs with ≥ 2 pure-tone levels, multistim v6 for FOVs with any non-pure-tone block (the dual-F0 branch when an FOV has two chord F0s), and stages 2/3 only with a red channel (stage 3 also needs ≥ 2 areas). It imports block detection (`inspect_behavior_session`, `parse_session_filter`, ...) from `sound_tuning_multistim_fov_analysis_v6.py` on purpose (second deliberate cross-script import). Renaming those functions breaks it. When a new sound type is added, add it to v6's `STIM_TYPE_BLOCK` and to the planner. The planner still runs multistim v6, not v7/v8 (moving it would be a planner v2), so it skips AM / fading noise sessions.
 
-## Current multistim pipeline (v7 / v6 / v6)
+## Experiment day (quick BF check)
 
-1. `sound_tuning_multistim_fov_analysis_v7.py`: run once per area.
-2. `sound_tuning_multistim_area_layer_green_yellow_analysis_v6.py`
-3. `sound_tuning_multistim_cross_area_cellclass_analysis_v6.py`
+During an experiment the user wants speed. The steps are in `EXPERIMENT_DAY_quick_bf_steps.txt` (README "Experiment-day steps"):
+1. raw `.sbx`/`.mat` to `TWOPHOTON_RAW_PATH/SUBJ/DATE/`;
+2. an info2p entry with `'pmt'` (required by `jaratoolbox/scripts/twophoton_preprocess.py`). Draft it for the user to paste; don't edit their info2p without approval;
+3. `twophoton_preprocess.py SUBJ DATE SID` (single session → `TWOPHOTON_PATH/SUBJ_processed/DATE/SID/`, no split), then copy the raw `.mat` into `SID/`;
+4. `quick_bf_check_v1.py SUBJ DATE SID`.
+
+The later concatenated run + `twophoton_split.py` overwrites `SID/`, as intended. For that full run: pass `--settings s2p_settings_evan.py`, stop after preprocessing so the user can curate in the Suite2p GUI, rename the quick-check `SID/suite2p/` aside first (the split leaves its stale `redcell.npy` etc.), and copy every session's `.mat` into `SID/` yourself (the split doesn't).
+
+## Current multistim pipeline (v8 / v7 / v7)
+
+1. `sound_tuning_multistim_fov_analysis_v8.py`: run once per area.
+2. `sound_tuning_multistim_area_layer_green_yellow_analysis_v7.py`
+3. `sound_tuning_multistim_cross_area_cellclass_analysis_v7.py`
+
+Stage 1 v8 (`CHANGES_multistim_v8.txt`) = v7 + the last two `sound_tuning.py` stim types + short-imaging tolerance. Things to know:
+- **New blocks:** `am_noise` (`am_`; condition = AM rate; index `am_lifetime_sparseness`) and `fading_noise` (`fade_`; condition = index in `FADE_DIRECTIONS`; index `fade_in_vs_fade_out_selectivity`, same as v13's). Every `current_stim_type` of tkparadigms `sound_tuning.py` now has a block.
+- **Short imaging:** `align_imaging_events_to_behavior` drops up to `MAX_MISSING_TRAILING_TRIALS` (15) trailing behavior trials when imaging stopped early; `analyze_block` truncates `cond_trial` / `sound_dur` to `diag["n_behavior_trials_used"]`. A missing event in the middle still fails the timing QC.
+- **Stray leading TTL:** `get_event_onset()` takes even-indexed Scanbox events as onsets, so one stray event before the first trial turns every onset into a sound offset, and the interval QC can't see it for fixed-duration sounds. `fix_leading_stray_ttl()` (called in `analyze_block`) drops it when the within-pair gaps are longer than the between-pair gaps (imag039 20261029: sessions 011 and 015). Older scripts and `quick_bf_check_v1.py` lack this check.
+- **Seeds:** v7 blocks keep v7 seeds (`seed + 1009*k`, k over `V7_BLOCKS` only); new blocks use `seed + 104729*j`. Keep this when adding blocks.
+- **Duplicate block types per FOV** still raise; exclude reruns (e.g. imag039 20261029 AM session 005 → 007).
+- **Stage 2/3 v7** know all 8 blocks. Each has its own copies of the block tables (`SELECTIVITY_SPEC`, `METRICS`, `PREF(ERENCE)`, `CONDITION_PATTERNS`, `condition_axis`); a new stage-1 block needs entries in both, and in stage 3's `block_metrics_from_curve` (must equal stage 1's `_block_specific_metrics`; the synthetic check is in CHANGES_multistim_v8.txt). Only blocks with data in a subset are analyzed (`blocks_present`), and `block_data_cells` is kept.
 
 Stage 1 v7 (`CHANGES_multistim_v7.txt`) keeps v6's statistics, columns and archive schema and adds per-cell notes. Things to know:
 - **Panel notes:** every `individual_tuning_pages` panel and cell-report tuning panel shows the cell's BF at each pure-tone level (`_cell_bf_note`; "n.s." = not BF-eligible), the BF offset from the block's center / chord F0 (`_block_center`), and the SI (`_cell_selectivity_note`). So `analyze_block` no longer draws the tuning pages. It returns their inputs in `meta["_tuning_pages"]`, and `merge_fov_blocks` draws them after the merge, then pops the key before the manifest is saved.
