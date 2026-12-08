@@ -180,9 +180,10 @@ N_RATE = 2     # number of unique AM rates
 STIMULI = ['high', 'low', 'down', 'up']
 
 METRICS = ['BaselineFiringRate', 'Ntrials', 'BaselineSigma', 
-           'LaserFiringRate','LaserSigma','LaserPval',
+           'LaserFiringRate','LaserSigma','LaserPval', 'LaserEvokedPval',
            'ResponseMinPval', 'SelectivityPval', 'SelectivityKstat', 
-            'FiringRateBestFreq', 'BestFreq', 'DiscrimRatio','EvokedSigmaRMS','ClusteringIndex','PooledSigma',
+            'FiringRateBestFreq', 'BestFreq', 'DiscrimRatio','EvokedSigmaRMS','ClusteringIndex',
+            'PooledSigma', #'ClusteringIndexNorm',
             'AvgEvokedFiringRate', 'GaussianA', 'GaussianX0', 'GaussianSigma', 'FanoIndex',
             'GaussianY0', 'GaussianRsquare','MeanDiscrimRaw','MeanDiscrim','DiscrimBestFreq',
             'SigmaAvgFR','FanoFactor','FanoFactorSmoothed','SelectivityIndex','VariabilityIndex',
@@ -212,6 +213,7 @@ MIN_R_SQUARED = 0.1 #0.1 #0.05
 MIN_PVAL = 0.05
 MIN_DPRIME = 1
 MIN_FANO = 1
+MIN_LASER_FIT_R = 0.25  # Minimum correlation between laser-off and laser-on tuning curves
 
 MIN_SIGMA = 0.15  # Minimum value of Sigma for the Gaussian fit.
 MAX_SIGMA = 6     # Maximum value of Sigma for the Gaussian fit.

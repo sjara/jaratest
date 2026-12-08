@@ -51,7 +51,7 @@ subject = sys.argv[1]
 if len(sys.argv)==3:
     sessionTypes = sys.argv[2].split(',')
 else:
-    sessionTypes = ['optoTuningAMtone','optoTuningFreq']
+    sessionTypes = ['optoTuningAMtone','optoTuningFreq','optoShamAMtone']
 
 # if sessionTypes == ['all']:
 #     sessionTypes = ['optoTuningAMtone','optoTuningFreq']
@@ -82,7 +82,6 @@ dbFilename = os.path.join(dbPath, f'celldb_{subject}.h5')
 
 
 celldb = celldatabase.generate_cell_database(os.path.join(settings.INFOREC_PATH, f'{subject}_inforec.py'))
-
 
 outputFilename = os.path.join(dbPath, f'celldb_{subject}_laser_freqtuning.h5')
 

@@ -40,6 +40,9 @@ eventKey = sys.argv[2]
 loadDB = sys.argv[3] if len(sys.argv)==4 else ''
 
 SAVE_FIGURE = 1
+RECALCULATE_LASER_FITS = False  # True to recompute the laser linear fits even if already in the database or cache
+RECALCULATE_TUNING_METRICS = False  # True to recompute the extra tuning metrics even if already in the database
+LASER_FIT_CACHE_DIR = os.path.join(settings.DATABASE_PATH, studyparams.STUDY_NAME, 'laserfit_cache')
 SAVE=1 
 EXCLUDE_LASER=False
 BAR_CHARTS=True
@@ -66,14 +69,21 @@ modRates = studyparams.SESSION_MODRATES[sessionType]
 nRates = len(modRates)
 
 metricAnnotation = 'FanoFactor'
+# metricAnnotation = 'ClusteringIndexNorm'
 # metricAnnotation = 'LaserFRarea'
-# metricAnnotation = 'GaussianBandwidth'
+# metricAnnotation = 'DiscrimBestFreq'
+# metricAnnotation = 'GaussianSigma'
 # metricAnnotation = 'FanoIndex'
 # metricAnnotation = 'MeanDiscrim'
 # metricAnnotation = 'DiscrimRatio'
 # metricAnnotation = 'SelectivityIndex'
 # metricAnnotation = 'FiringRateRatio'
 # metricAnnotation = 'SelectivityKstat'
+# -- Extra tuning metrics (studyutils.TUNING_METRIC_NAMES) --
+# metricAnnotation = 'OmegaSquared'
+# metricAnnotation = 'FisherInfoCorrected'  # also 'FisherInfoMean', 'FisherInfoMax'
+# metricAnnotation = 'GaussianBandwidth'
+# metricAnnotation = 'RickerBandwidth'  # also 'RickerSigma', 'RickerRsquare'
 
 
 TIME_RANGES = studyparams.TIME_RANGES_AM if 'AM' in sessionType else studyparams.TIME_RANGES_FREQ
@@ -94,6 +104,25 @@ colorsRasterLight = figparams.colorsLight
 pColor = '0.5'
 
 rasterMarkerSize = 0.8
+
+def lifetime_sparseness(r):
+    """
+    Computes lifetime sparseness for a 1D array of responses (firing rates across octaves).
+    S = [1 - (sum(r_i)/N)^2 / (sum(r_i^2)/N)] / (1 - 1/N)
+    Returns value in range [0, 1].
+    """
+    r = np.array(r, dtype=float)
+    N = len(r)
+    if N <= 1 or np.sum(r) == 0:
+        return 0.0
+    sum_r = np.sum(r)
+    sum_r2 = np.sum(r**2)
+    if sum_r2 == 0:
+        return 0.0
+    mean_sq = (sum_r / N) ** 2
+    sq_mean = sum_r2 / N
+    sparseness = (1.0 - (mean_sq / sq_mean)) #/ (1.0 - 1.0 / N)
+    return float(sparseness)
 
 def plot_stim(yLims, stimDuration, stimLineWidth=6, stimColor=figparams.colorStim,yposOffset=0,xposOffset=0):
     yPos = (1.02+stimDuration*0.04*yposOffset)*yLims[-1] + 0.075*(yLims[-1]-yLims[0])*2*stimDuration
@@ -158,7 +187,7 @@ metricDiffEachImplant = {}
 
 if 'optoTuning' in sessionType:
     cellsToPlotAll = []
-    cellsToPlotAll = [1098,1333,2230,2224]
+    # cellsToPlotAll = [1098,1333,2230,2224]
 else:
     cellsToPlotAll = [237,241,207,5]
 
@@ -227,7 +256,7 @@ for indimp,implant in enumerate(subjEachImplant):
                                                                             np.arange(16)) for i in range(nCells)])
                 
                 # celldbThisImplant[reagent+'ToneClusteringIndex'+tKey] = np.array([(dbRow[reagent+'TonePooledSigma'+tKey])/np.sqrt(np.mean(dbRow[reagent+'ToneSigmaEachFreq'+tKey]**2)) for indrow,dbRow in celldbThisImplant.iterrows()])
-                celldbThisImplant[reagent+'ToneClusteringIndex'+tKey] = celldbThisImplant[reagent+'ToneFanoIndex'+tKey]
+                celldbThisImplant[reagent+'ToneClusteringIndexNorm'+tKey] = (1 - 1/celldbThisImplant[reagent+'ToneClusteringIndex'+tKey])**2
                 # celldbThisImplant[reagent+'ToneSelectivityIndex'+tKey] = celldbThisImplant[reagent+'ToneZscoreBestFreq'+tKey]
                 fanoEachFreq = np.array([(dbRow[reagent+'ToneSigmaEachFreq'+tKey]**2)/dbRow[reagent+'ToneFiringRateEachFreq'+tKey] for indrow,dbRow in celldbThisImplant.iterrows()])
                 celldbThisImplant[reagent+'ToneFanoRMS'+tKey] = np.array([np.sqrt(np.mean(fanoEachFreq[indrow]**2)) for indrow in range(len(celldbThisImplant)) ]     )                                   
@@ -276,9 +305,9 @@ for indimp,implant in enumerate(subjEachImplant):
 
             # celldbThisImplant[reagent+'ToneSelectivityIndex'+tKey] = (celldbThisImplant[reagent+'TonePooledSigma'+tKey]**2)/celldbThisImplant[reagent+'ToneAvgEvokedFiringRate'+tKey]
             # celldbThisImplant[reagent+'ToneSelectivityIndex'+tKey] = ((celldbThisImplant[reagent+'TonePooledSigma'+tKey]**2)/celldbThisImplant[reagent+'ToneAvgEvokedFiringRate'+tKey])/(celldbThisImplant[reagent+'ToneFanoRMS'+tKey])
-            celldbThisImplant[reagent+'ToneClusteringIndex'+tKey] = (celldbThisImplant[reagent+'TonePooledSigma'+tKey]**2)/celldbThisImplant[reagent+'ToneEvokedSigmaRMS'+tKey]
+            celldbThisImplant[reagent+'ToneClusteringIndex'+tKey] = (celldbThisImplant[reagent+'TonePooledSigma'+tKey])/celldbThisImplant[reagent+'ToneEvokedSigmaRMS'+tKey]
             # celldbThisImplant[reagent+'ToneSelectivityIndex'+tKey] = np.sqrt((celldbThisImplant[reagent+'TonePooledSigma'+tKey]/celldbThisImplant[reagent+'ToneEvokedSigmaRMS'+tKey])*celldbThisImplant[reagent+'ToneFanoFactor'+tKey])
-            celldbThisImplant[reagent+'ToneSelectivityIndex'+tKey] = np.sqrt(celldbThisImplant[reagent+'ToneClusteringIndex'+tKey]*celldbThisImplant[reagent+'ToneFanoFactor'+tKey])
+            celldbThisImplant[reagent+'ToneSelectivityIndex'+tKey] = 1 - 1/celldbThisImplant[reagent+'ToneFanoFactor'+tKey]#*celldbThisImplant[reagent+'ToneFanoFactor'+tKey])
 
     # -- Find best time range for each cell --
     if not loadDB or 0:
@@ -292,6 +321,10 @@ for indimp,implant in enumerate(subjEachImplant):
         for indr,reagent in enumerate(studyparams.REAGENTS[sessionType]):
             celldbThisImplant[reagent+'BestTimeRange']=bestKeys[indr]
             for metric in studyparams.METRICS[6:]:
+                # Skip metrics that are computed on the fly and don't exist in the database
+                sample_col = reagent + 'Tone' + metric + 'Evoked'
+                if sample_col not in celldbThisImplant.columns:
+                    continue
                 BTRs = []
                 for indc,dbRow in celldbThisImplant.iterrows():
                     tKey = dbRow[reagent+'BestTimeRange']
@@ -320,10 +353,32 @@ for indimp,implant in enumerate(subjEachImplant):
 
             
 
+    # -- Additional tuning metrics (omega-squared, Fisher information, Gaussian/Ricker bandwidth) --
+    # Same column scheme as the other metrics: reagent+'Tone'+Name+eventKey (and 'BTR' for the best time range)
+    if RECALCULATE_TUNING_METRICS or not studyutils.tuning_metric_columns_exist(celldbThisImplant,
+                                                                                studyparams.REAGENTS[sessionType]):
+        tuningMetricColumns = studyutils.compute_tuning_metrics(celldbThisImplant, studyparams.REAGENTS[sessionType])
+        for colName, colValues in tuningMetricColumns.items():
+            celldbThisImplant[colName] = colValues
+    else:
+        print(f'Tuning metrics already in database for {implant}. Skipping calculation.')
+    for colName, colValues in studyutils.assign_best_time_range_metrics(celldbThisImplant,
+                                                                         studyparams.REAGENTS[sessionType]).items():
+        celldbThisImplant[colName] = colValues
+
     # -- Process data --
     maxChangeFactor = studyparams.MAX_CHANGE_FACTOR
 
     modRates = studyparams.SESSION_MODRATES[sessionType]
+
+    # Compute ClusteringIndexNorm (η² = 1 - 1/CI²) on the fly from ClusteringIndex
+    for reagent in studyparams.REAGENTS[sessionType]:
+        for tKey in studyparams.EVENT_KEYS:
+            ci_col = reagent + 'ToneClusteringIndex' + tKey
+            norm_col = reagent + 'ToneClusteringIndexNorm' + tKey
+            if ci_col in celldbThisImplant.columns:
+                ci_vals = celldbThisImplant[ci_col].astype(float)
+                celldbThisImplant[norm_col] = 1 - 1 / (ci_vals ** 2)
 
 
     selective = studyutils.find_freq_selective(celldbThisImplant, minR2=studyparams.MIN_PVAL,sessionType=sessionType)
@@ -354,8 +409,10 @@ for indimp,implant in enumerate(subjEachImplant):
 
         celldbThisImplant[reagent+'ToneFanoSelectivityComposite'+eventKey] = celldbThisImplant[reagent+'ToneSelectivityKstat'+eventKey]*celldbThisImplant[reagent+'ToneFanoFactor'+eventKey]
         celldbThisImplant[reagent+'ToneFiringRateRatio'+eventKey] = celldbThisImplant[reagent+'ToneFiringRateBestFreq'+eventKey]/celldbThisImplant[reagent+'ToneAvgEvokedFiringRate'+eventKey]
-        
-            
+        # celldbThisImplant[reagent+'ToneSelectivityIndex'+eventKey] = celldbThisImplant[reagent+'ToneSigmaAvgFR'+eventKey]/celldbThisImplant[reagent+'ToneAvgEvokedFiringRate'+eventKey]
+        celldbThisImplant[reagent+'ToneLifetimeSparseness'+eventKey] = np.array([
+            lifetime_sparseness(frs) for frs in celldbThisImplant[reagent+'ToneFiringRateEachFreq'+eventKey]
+        ])
         
 
     posResponse = np.zeros(len(celldbThisImplant))
@@ -389,11 +446,11 @@ for indimp,implant in enumerate(subjEachImplant):
         if 1:
             fitLins = []
             for indcell,dbRow in celldbThisImplant.iterrows():
-                # firingRatesOff = dbRow[f'{mod}Hz_offToneFiringRateEachFreq{eventKey}']/dbRow[f'{mod}Hz_offToneBaselineFiringRate'] 
-                # firingRatesOn = dbRow[f'{mod}Hz_onToneFiringRateEachFreq{eventKey}']/dbRow[f'{mod}Hz_onToneBaselineFiringRate'] 
+                firingRatesOff = dbRow[f'{mod}Hz_offToneFiringRateEachFreq{eventKey}']/dbRow[f'{mod}Hz_offToneBaselineFiringRate'] 
+                firingRatesOn = dbRow[f'{mod}Hz_onToneFiringRateEachFreq{eventKey}']/dbRow[f'{mod}Hz_onToneBaselineFiringRate'] 
 
-                firingRatesOff = dbRow[f'{mod}Hz_offToneFiringRateEachOctave{eventKey}']
-                firingRatesOn = dbRow[f'{mod}Hz_onToneFiringRateEachOctave{eventKey}']
+                # firingRatesOff = dbRow[f'{mod}Hz_offToneFiringRateEachOctave{eventKey}']
+                # firingRatesOn = dbRow[f'{mod}Hz_onToneFiringRateEachOctave{eventKey}']
                 if sum(firingRatesOff)==0:
                     firingRatesOff[0] += 0.0001
 
@@ -405,6 +462,20 @@ for indimp,implant in enumerate(subjEachImplant):
             celldbThisImplant[f'{mod}Hz_ToneNormFitRval{eventKey}'] = np.array([i.rvalue for i in fitLins])
             celldbThisImplant[f'{mod}Hz_ToneNormFitPval{eventKey}'] = np.array([i.pvalue for i in fitLins])
 
+    # -- Linear fit of laser-on vs laser-off tuning curves (gain: slope vs 1, offset: intercept vs 0) --
+    fitEventKeys = list(studyparams.EVENT_KEYS) + (['BTR'] if eventKey == 'BTR' else [])
+    laserFitColumns = {}
+    for fitMethod in ['ols', 'deming']:
+        if not RECALCULATE_LASER_FITS and studyutils.laser_fit_columns_exist(celldbThisImplant, sessionType,
+                                                                             fitEventKeys, fitMethod):
+            print(f'{fitMethod} laser fits already in database for {implant}. Skipping calculation.')
+            continue
+        laserFitColumns.update(studyutils.compute_laser_linear_modulation_cached(
+            celldbThisImplant, sessionType, LASER_FIT_CACHE_DIR, f'{implant}_{sessionType}',
+            eventKeys=fitEventKeys, method=fitMethod, recalculate=RECALCULATE_LASER_FITS))
+    for colName, colValues in laserFitColumns.items():
+        celldbThisImplant[colName] = colValues
+
     goodDepth = (celldbThisImplant['cellDepth'] <= 1600)
 
     responsive = studyutils.find_tone_responsive_cells(celldbThisImplant, eventKey, frThreshold=studyparams.FR_THRESHOLD,allreagents=True,sessionType=sessionType)
@@ -412,7 +483,13 @@ for indimp,implant in enumerate(subjEachImplant):
 
     steadyParams = ['BaselineFiringRate'] 
     steady = studyutils.find_steady_cells(celldbThisImplant, steadyParams, maxChangeFactor,sessionType=sessionType)
+    tuningCorrelated = studyutils.find_tuning_correlated_cells(celldbThisImplant, eventKey,
+                                                               minR=studyparams.MIN_LASER_FIT_R,
+                                                               sessionType=sessionType)
+    linFitSig = studyutils.find_laser_linfit_sig_cells(celldbThisImplant, eventKey, kinds=('Gain','Offset'))
 
+    # tuningCorrelated = (celldbThisImplant[f'4Hz_ToneNormFitRval{eventKey}']>0.25) | (celldbThisImplant[f'64Hz_ToneNormFitRval{eventKey}']>0.25)
+    # linFitSig = (celldbThisImplant[f'4Hz_ToneNormFitPval{eventKey}']<0.05) | (celldbThisImplant[f'64Hz_ToneNormFitPval{eventKey}']<0.05)
     print(f'goodD\t\t{sum(goodD)} cells')
     print(f'lasMod\t\t{sum(lasMod)} cells')
     print(f'goodDepth\t{sum(goodDepth)} cells')
@@ -420,16 +497,21 @@ for indimp,implant in enumerate(subjEachImplant):
     print(f'selective\t{sum(selective)} cells')
     print(f'responsive\t{sum(responsive)} cells')
     print(f'goodFit\t\t{sum(goodFit)} cells')
+
+    print(f'linFitSig\t\t{sum(linFitSig)} cells')
+
+    print(f'tuningCorrelated\t\t{sum(tuningCorrelated)} cells')
     print(f'steady\t\t{sum(steady)} cells')
+    print(f'tuningCorrelated\t{sum(tuningCorrelated)} cells')
     print(f'highFiring\t{sum(highFiring)} cells')
     # print(f'RScell\t\t{sum(RScell)} cells')
 
 
-    selectedCells = responsive & highFiring & steady & selective
+    selectedCells = responsive &  highFiring & linFitSig & tuningCorrelated #& highFiring & selective #& RScell # & selective #& RScell
 
     if 0 and 'AMtone' in sessionType:
-        selectedCells &= posMod
-        # selectedCells &= lasMod
+        # selectedCells &= posMod
+        selectedCells &= lasMod
 
     if len(cellsToPlotAll)<4:
         if 'AMtone' in sessionType:
@@ -475,10 +557,10 @@ for indimp,implant in enumerate(subjEachImplant):
     # metricLims = [[np.log2(2000), np.log2(40000)], [0, 6], [0, 10]]
     # metricTicks = [[2000, 8000, 32000], [0, 5, 10], [0, 25, 50]]
     metricsUnits = ['AU', 'AU', 'oct']
-    metricLims = [#[0,5],
+    metricLims = [#[0,1],
                   [0, 10],   
                   [0, 300]]
-    metricTicks = [#[0,2.5,5],
+    metricTicks = [#[0,0.5,1],
                     [0,5,10],   
                    [0, 150, 300]]
 
@@ -658,7 +740,7 @@ for indimp,implant in enumerate(subjEachImplant):
         gsMetrics = gsMain[indimp, 2+offset].subgridspec(1, 2, hspace=0.4)
     
     indmOffset=0
-    if 1 and 'Freq' in sessionType:
+    if 1 and ('Freq' in sessionType):
         #gs_panel_label(gsMetrics[0,0],subfigure_labels[2],hpad=0.1)
         indmOffset = 1
         octaves = np.round(np.array(list(1-possibleStim[::-1]/2000)+list(abs(1-possibleStim[1:]/2000))),2)
@@ -1101,7 +1183,7 @@ if BAR_CHARTS and 'AMtone' in sessionType:
         thisAx = plt.subplot(gsMain[indm])
         plt.sca(thisAx)
         
-        plt.bar(['L-AC','R-AC'],mediansEachMetric[indm],color='steelblue')
+        plt.bar(['L->R','R->L'],mediansEachMetric[indm],color='steelblue')
         plt.errorbar([0,1],mediansEachMetric[indm],yerr=errEachMetric[indm],fmt='.k',zorder=10)
         
         plt.axhline(0,color='k')
@@ -1118,7 +1200,7 @@ if BAR_CHARTS and 'AMtone' in sessionType:
         plt.title(metric,fontsize=fontSizeLabels,fontweight='normal',y=1.01)
         plt.ylabel('Modulation Index (AU)',fontsize=fontSizeLabels)
         plt.ylim([-0.04,0.12])
-        plt.xticks([0,1],['L-AC','R-AC'],fontsize=fontSizeTicks)
+        plt.xticks([0,1],['L->R','R->L'],fontsize=fontSizeTicks)
 
         plt.gca().set_aspect('auto', 'box')
 

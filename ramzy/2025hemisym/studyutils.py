@@ -12,36 +12,12 @@ from scipy import optimize
 from scipy.signal import savgol_filter
 import studyparams 
 import warnings
+import functools
+import hashlib
+import pickle
 
 
 warnings.simplefilter('ignore')
-
-
-# def find_oddball_responsive_cells(celldb, frThreshold=10):
-#     """
-#     Find cells that are responsive to any of the 4 stimuli.
-
-#     Args:
-#         celldb (pandas.DataFrame): The celldb dataframe.
-#         frThreshold (float): The minimum firing rate to consider a cell responsive.
-#     Returns:
-#         responsiveDict (dict): Each item (for keys: high, low, up, down) is a boolean array.
-#     """
-#     alpha = 0.05/4  # Bonferroni correction for 4 comparisons
-#     stimList = ['low','high','up','down']
-#     responsiveDict = {}
-#     for inds, stim in enumerate(stimList):
-#         cstim = stim.capitalize()
-#         responsiveDict[stim] = ( (celldb['pre'+cstim+'OddballPval']<alpha) |
-#                                  (celldb['pre'+cstim+'StandardPval']<alpha) )
-#         firingAboveThreshold = ( (celldb['pre'+cstim+'OddballEvokedFiringRate']>frThreshold) |
-#                                  (celldb['pre'+cstim+'StandardEvokedFiringRate']>frThreshold) )
-#         allEvokedAboveZero = ( (celldb['saline'+cstim+'OddballEvokedFiringRate']>0) &
-#                                (celldb['saline'+cstim+'StandardEvokedFiringRate']>0) &
-#                                (celldb['doi'+cstim+'OddballEvokedFiringRate']>0) &
-#                                (celldb['doi'+cstim+'StandardEvokedFiringRate']>0) )
-#         responsiveDict[stim] = responsiveDict[stim] & firingAboveThreshold & allEvokedAboveZero
-#     return responsiveDict
 
 
 def find_tone_responsive_cells(celldb, eventKey='Evoked',frThreshold=10, allreagents=True,
@@ -56,33 +32,91 @@ def find_tone_responsive_cells(celldb, eventKey='Evoked',frThreshold=10, allreag
     Returns:
         responsive (np.array): Each item is a boolean.
     """
-    N_FREQ = 16	
+    N_FREQ = 16
     # Apply bonferroni correction
     alpha = 0.05/N_FREQ
     modRates = studyparams.SESSION_MODRATES[sessionType]
-    responsive = np.ones(len(celldb),dtype=bool)
+    responsive = np.zeros(len(celldb),dtype=bool)
+        
+    for mod in modRates:
+        responsive |= (((celldb[f'{mod}Hz_offToneResponseMinPval'+eventKey] <= alpha)))
+
+        
+
     # for mod in modRates:
     #     responsive &= ((celldb[f'{mod}Hz_offToneResponseMinPval'+eventKey] <= alpha) &
     #                    ((celldb[f'{mod}Hz_offToneFiringRateBestFreq'+eventKey] >= frThreshold) | 
     #                     (celldb[f'{mod}Hz_offToneBaselineFiringRate'] >= frThreshold)))
+    # responsive = np.ones(len(celldb),dtype=bool)    
+    # for mod in modRates:
+    #     responsive &= ((celldb[f'{mod}Hz_offToneResponseMinPval'+eventKey] <= alpha) | \
+    #                    ((celldb[f'{mod}Hz_offToneDiscrimBestFreq'+eventKey] >= studyparams.MIN_DPRIME))) 
         
-    for mod in modRates:
-        responsive &= (((celldb[f'{mod}Hz_offToneResponseMinPval'+eventKey] <= alpha) | \
-                       ((celldb[f'{mod}Hz_offToneDiscrimBestFreq'+eventKey] >= studyparams.MIN_DPRIME))) | \
-                        ((celldb[f'{mod}Hz_onToneResponseMinPval'+eventKey] <= alpha) |
-                       ((celldb[f'{mod}Hz_onToneDiscrimBestFreq'+eventKey] >= studyparams.MIN_DPRIME))))
-        
-        responsive &= (celldb[f'{mod}Hz_offToneFiringRateBestFreq'+eventKey] >= frThreshold)
-        
-    #    responsive &= (celldb[f'{mod}Hz_offToneResponseMinPval'+eventKey] <= alpha)
-
-
-
-        # responsive &= (celldb[f'{mod}Hz_offToneResponseMinPval'+eventKey] <= alpha) & \
-        #                     (celldb[f'{mod}Hz_onToneResponseMinPval'+eventKey] <= alpha)
+    #     responsive &= (celldb[f'{mod}Hz_offToneFiringRateBestFreq'+eventKey] >= frThreshold)
 
     return responsive
 
+
+def find_tuning_correlated_cells(celldb, eventKey='Evoked', minR=studyparams.MIN_LASER_FIT_R,
+                                 sessionType='optoTuningAMtone'):
+    """
+    Find cells whose laser-off and laser-on tuning curves are correlated (Pearson r >= minR)
+    for every AM rate. Cells with an invalid fit (r is NaN) are excluded.
+
+    Args:
+        celldb (pandas.DataFrame): The celldb dataframe. Needs the columns from
+                                   compute_laser_linear_modulation.
+        minR (float): Minimum correlation coefficient (signed, so anti-correlated cells fail).
+    Returns:
+        correlated (np.array): Each item is a boolean.
+    """
+    correlated = np.ones(len(celldb), dtype=bool)
+    for mod in studyparams.SESSION_MODRATES[sessionType]:
+        r = celldb[f'{mod}Hz_ToneLaserFitRvalue{eventKey}'].values.astype(float)
+        correlated &= (r >= minR)  # NaN compares False
+    return correlated
+
+
+def find_laser_modulated_cells(celldb, eventKey='Evoked', sessionType='optoTuningAMtone',
+                               method='ols', kinds=('Gain', 'Offset')):
+    """
+    Find cells whose tuning was significantly modulated by the laser (linear-fit CI excludes
+    slope=1 for 'Gain', or intercept=0 for 'Offset') for at least one AM rate.
+
+    Args:
+        celldb (pandas.DataFrame): The celldb dataframe. Needs the columns from
+                                   compute_laser_linear_modulation.
+        method (str): Fit method whose columns to use ('ols', 'bootstrap' or 'deming').
+        kinds (tuple): Which modulation types count: any of 'Gain' (slope), 'Offset' (intercept).
+    Returns:
+        modulated (np.array): Each item is a boolean.
+    """
+    methodTag = '' if method == 'ols' else method.capitalize()
+    modulated = np.zeros(len(celldb), dtype=bool)
+    for mod in studyparams.SESSION_MODRATES[sessionType]:
+        for kind in kinds:
+            modulated |= celldb[f'{mod}Hz_ToneLaser{methodTag}{kind}Modulated{eventKey}'].values.astype(bool)
+    return modulated
+
+def find_laser_linfit_sig_cells(celldb, eventKey='Evoked', sessionType='optoTuningAMtone',kinds=('Gain',)):
+    """
+    Find cells whose tuning was significantly modulated by the laser (linear-fit CI excludes
+    slope=1 for 'Gain', or intercept=0 for 'Offset') for at least one AM rate.
+
+    Args:
+        celldb (pandas.DataFrame): The celldb dataframe. Needs the columns from
+                                   compute_laser_linear_modulation.
+        method (str): Fit method whose columns to use ('ols', 'bootstrap' or 'deming').
+        kinds (tuple): Which modulation types count: any of 'Gain' (slope), 'Offset' (intercept).
+    Returns:
+        modulated (np.array): Each item is a boolean.
+    """
+    modulated = np.zeros(len(celldb), dtype=bool)
+    for mod in studyparams.SESSION_MODRATES[sessionType]:
+        for kind in kinds:
+            modulated |= (celldb[f'{mod}Hz_ToneLaser{kind}Modulated{eventKey}'].values.astype(bool)) 
+
+    return modulated
 
 def find_steady_cells(celldb, params, maxChangeFactor=1.2,sessionType='optoTuningFreq'):
     """
@@ -177,7 +211,7 @@ def find_freq_selective(celldb, eventKey='Evoked',
     # freqSelectiveOn = (celldb[prefixes[1]+'SelectivityPval'+eventKey]<0.05)
     # goodFitOff = (celldb[prefixes[0]+'GaussianRsquare'+eventKey] > minR2)
     # goodFitOn = (celldb[prefixes[-1]+'GaussianRsquare'+eventKey] > minR2)
-    return goodFano #& freqSelectiveOff #| goodZ  #| goodFano #& highFiring #& goodDoff #(freqSelectiveOff & goodFitOff) #| (freqSelectiveOn & goodFitOn)
+    return freqSelectiveOff #| goodZ  #| goodFano #& highFiring #& goodDoff #(freqSelectiveOff & goodFitOff) #| (freqSelectiveOn & goodFitOn)
     
     
 def find_good_gaussian_fit(celldb,eventKey='Evoked', minR2=0.05,sessionType = 'optoTuningFreq'):
@@ -358,28 +392,570 @@ def modulation_index(vec1, vec2):
     Returns:
         modIndex (float): The modulation index.
     """
-    modIndex = (vec1 - vec2) / (vec1 + vec2)
+    modIndex = (vec2 - vec1) / (vec1 + vec2)
     return modIndex
 
-def peak_trough_time(celldb,samplingRate=30000,nt=61):
+
+LASER_FIT_FIELDS = ['Slope', 'SlopeCIlow', 'SlopeCIhigh',
+                    'Intercept', 'InterceptCIlow', 'InterceptCIhigh',
+                    'Rsquare', 'Rvalue', 'Npoints']
+
+
+@functools.lru_cache(maxsize=None)
+def _bootstrap_indices(nPoints, nBoot, seed):
+    """Bootstrap resample indices. Cached since the seed is fixed, so every fit of the same size reuses them."""
+    return np.random.default_rng(seed).integers(0, nPoints, size=(nBoot, nPoints))
+
+
+@functools.lru_cache(maxsize=None)
+def _t_crit(alpha, df):
+    return stats.t.ppf(1 - alpha/2, df)
+
+
+def _deming_slope_intercept(x, y, delta=1.0):
+    """
+    Deming regression slope/intercept; works on the last axis so x, y can be (nBoot, nPoints).
+    delta = var(error in y) / var(error in x); delta=1 is orthogonal regression.
+    Returns NaN where the slope is undefined (no covariance between x and y).
+    """
+    n = x.shape[-1]
+    xm = x.mean(axis=-1, keepdims=True)
+    ym = y.mean(axis=-1, keepdims=True)
+    sxx = ((x - xm)**2).sum(axis=-1) / (n - 1)
+    syy = ((y - ym)**2).sum(axis=-1) / (n - 1)
+    sxy = ((x - xm) * (y - ym)).sum(axis=-1) / (n - 1)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        slope = (syy - delta*sxx + np.sqrt((syy - delta*sxx)**2 + 4*delta*sxy**2)) / (2*sxy)
+    slope = np.where(sxy == 0, np.nan, slope)
+    intercept = ym[..., 0] - slope * xm[..., 0]
+    return slope, intercept
+
+
+def _ols_slope_intercept(x, y):
+    """OLS slope/intercept on the last axis (so x, y can be (nBoot, nPoints)). NaN if x is constant."""
+    xm = x.mean(axis=-1, keepdims=True)
+    ym = y.mean(axis=-1, keepdims=True)
+    sxx = ((x - xm)**2).sum(axis=-1)
+    sxy = ((x - xm) * (y - ym)).sum(axis=-1)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        slope = np.where(sxx == 0, np.nan, sxy / sxx)
+    intercept = ym[..., 0] - slope * xm[..., 0]
+    return slope, intercept
+
+
+def fit_laser_linear_model(frOff, frOn, alpha=0.05, minPoints=3, method='ols',
+                           delta=1.0, nBoot=2000, seed=0):
+    """
+    Fit an OLS linear model FRon = slope*FRoff + intercept across stimuli for one cell.
+
+    A slope CI that excludes 1 indicates multiplicative (>1) or divisive (<1) modulation.
+    An intercept CI that excludes 0 indicates additive (>0) or subtractive (<0) modulation.
+
+    Args:
+        frOff (np.array): Firing rate for each stimulus with laser off.
+        frOn (np.array): Firing rate for each stimulus with laser on.
+        alpha (float): Significance level for the (1-alpha) confidence intervals.
+        minPoints (int): Minimum number of valid (finite) points required to fit.
+        method (str): 'ols' (least squares, t-based CI), 'bootstrap' (same least squares
+                      estimate, but percentile bootstrap CI over stimuli) or 'deming'
+                      (errors-in-variables regression, which avoids the slope attenuation OLS has
+                      when frOff is noisy; bootstrap CI over stimuli).
+        delta (float): Deming only: var(error in frOn) / var(error in frOff).
+        nBoot (int): Bootstrap methods: number of bootstrap resamples.
+        seed (int): Bootstrap methods: random seed, so results are reproducible.
+    Returns:
+        fitResult (dict): Keys from LASER_FIT_FIELDS plus 'SlopeSig', 'InterceptSig' (bool),
+                          'SlopeSign', 'InterceptSign' (-1, 0, +1) and 'Status' (str).
+                          Values are NaN (flags False/0) when the fit is invalid.
+    """
+    fitResult = {field: np.nan for field in LASER_FIT_FIELDS}
+    fitResult.update({'SlopeSig': False, 'InterceptSig': False,
+                      'SlopeSign': 0, 'InterceptSign': 0, 'Status': 'ok'})
+    try:
+        frOff = np.asarray(frOff, dtype=float).ravel()
+        frOn = np.asarray(frOn, dtype=float).ravel()
+    except (TypeError, ValueError):
+        fitResult['Status'] = 'badInput'
+        return fitResult
+    if frOff.shape != frOn.shape:
+        fitResult['Status'] = 'lengthMismatch'
+        return fitResult
+
+    valid = np.isfinite(frOff) & np.isfinite(frOn)
+    nPoints = int(valid.sum())
+    fitResult['Npoints'] = nPoints
+    if nPoints < max(minPoints, 3):
+        fitResult['Status'] = 'tooFewPoints'
+        return fitResult
+    frOff, frOn = frOff[valid], frOn[valid]
+    if np.ptp(frOff) == 0:
+        fitResult['Status'] = 'constantOff'
+        return fitResult
+
+    if method == 'ols':
+        res = stats.linregress(frOff, frOn)
+        tCrit = _t_crit(alpha, nPoints - 2)
+        slopeSE = res.stderr if np.isfinite(res.stderr) else 0.0
+        interceptSE = res.intercept_stderr if np.isfinite(res.intercept_stderr) else 0.0
+
+        fitResult['Slope'] = res.slope
+        fitResult['SlopeCIlow'] = res.slope - tCrit*slopeSE
+        fitResult['SlopeCIhigh'] = res.slope + tCrit*slopeSE
+        fitResult['Intercept'] = res.intercept
+        fitResult['InterceptCIlow'] = res.intercept - tCrit*interceptSE
+        fitResult['InterceptCIhigh'] = res.intercept + tCrit*interceptSE
+        fitResult['Rsquare'] = res.rvalue**2 if np.isfinite(res.rvalue) else np.nan
+        fitResult['Rvalue'] = res.rvalue
+    elif method in ('deming', 'bootstrap'):
+        if method == 'deming':
+            estimator = lambda x, y: _deming_slope_intercept(x, y, delta)
+        else:
+            estimator = _ols_slope_intercept
+        slope, intercept = estimator(frOff, frOn)
+        slope, intercept = float(slope), float(intercept)
+        if not np.isfinite(slope):
+            fitResult['Status'] = 'degenerate'  # No covariance between off and on
+            return fitResult
+        bootInds = _bootstrap_indices(nPoints, nBoot, seed)
+        bootSlopes, bootIntercepts = estimator(frOff[bootInds], frOn[bootInds])
+        okBoot = np.isfinite(bootSlopes)
+        if okBoot.mean() < 0.5:
+            fitResult['Status'] = 'bootstrapUnstable'
+            return fitResult
+        pcts = [100*alpha/2, 100*(1 - alpha/2)]
+        fitResult['Slope'] = slope
+        fitResult['SlopeCIlow'], fitResult['SlopeCIhigh'] = np.percentile(bootSlopes[okBoot], pcts)
+        fitResult['Intercept'] = intercept
+        fitResult['InterceptCIlow'], fitResult['InterceptCIhigh'] = np.percentile(bootIntercepts[okBoot], pcts)
+        r = np.corrcoef(frOff, frOn)[0, 1]
+        fitResult['Rsquare'] = r**2 if np.isfinite(r) else np.nan
+        fitResult['Rvalue'] = r
+    else:
+        raise ValueError(f"Unknown method '{method}'. Use 'ols', 'bootstrap' or 'deming'.")
+
+    if fitResult['SlopeCIhigh'] < 1:
+        fitResult['SlopeSig'], fitResult['SlopeSign'] = True, -1
+    elif fitResult['SlopeCIlow'] > 1:
+        fitResult['SlopeSig'], fitResult['SlopeSign'] = True, 1
+    if fitResult['InterceptCIhigh'] < 0:
+        fitResult['InterceptSig'], fitResult['InterceptSign'] = True, -1
+    elif fitResult['InterceptCIlow'] > 0:
+        fitResult['InterceptSig'], fitResult['InterceptSign'] = True, 1
+    return fitResult
+
+
+def laser_fit_columns_exist(celldb, sessionType, eventKeys=studyparams.EVENT_KEYS, method='ols'):
+    """
+    Check whether the columns made by compute_laser_linear_modulation are already in celldb
+    (e.g., loaded from a saved database), so the fits do not need to be recalculated.
+    Only event windows whose firing-rate columns are in celldb are required, since the others
+    are skipped by compute_laser_linear_modulation.
+
+    Returns:
+        (bool) True if every column that would be computed is already present.
+    """
+    methodTag = '' if method == 'ols' else method.capitalize()
+    nExpected = 0
+    for mod in studyparams.SESSION_MODRATES[sessionType]:
+        for tKey in eventKeys:
+            if (f'{mod}Hz_offToneFiringRateEachFreq{tKey}' not in celldb.columns or
+                    f'{mod}Hz_onToneFiringRateEachFreq{tKey}' not in celldb.columns):
+                continue
+            prefix = f'{mod}Hz_ToneLaser{methodTag}'
+            names = ([prefix+'Fit'+field+tKey for field in LASER_FIT_FIELDS] +
+                     [prefix+'FitStatus'+tKey] +
+                     [prefix+kind+suffix+tKey for kind in ('Gain', 'Offset') for suffix in ('Modulated', 'Sign')])
+            if not all(name in celldb.columns for name in names):
+                return False
+            nExpected += 1
+    return nExpected > 0
+
+
+def compute_laser_linear_modulation(celldb, sessionType, eventKeys=studyparams.EVENT_KEYS,
+                                    alpha=0.05, method='ols', **fitKwargs):
+    """
+    Fit laser-on vs laser-off tuning curves (FiringRateEachFreq) with a linear model for
+    every cell, mod rate and event window.
+
+    Args:
+        celldb (pandas.DataFrame): The celldb dataframe.
+        sessionType (str): Session type (used to find mod rates).
+        eventKeys (list): Event windows to analyze.
+        alpha (float): Significance level for confidence intervals.
+        method (str): 'ols', 'bootstrap' or 'deming' (see fit_laser_linear_model). Extra keyword arguments
+                      (delta, nBoot, seed) are passed to the fit.
+    Returns:
+        newColumns (dict): Column name -> array (len(celldb)). With tag = '' for OLS and
+            'Bootstrap' / 'Deming' for those methods, names are
+            '{mod}Hz_ToneLaser{tag}Fit{Field}{tKey}' for fields in LASER_FIT_FIELDS and 'Status', plus
+            '{mod}Hz_ToneLaser{tag}GainModulated{tKey}', '{mod}Hz_ToneLaser{tag}GainSign{tKey}',
+            '{mod}Hz_ToneLaser{tag}OffsetModulated{tKey}', '{mod}Hz_ToneLaser{tag}OffsetSign{tKey}'.
+    """
+    nCells = len(celldb)
+    newColumns = {}
+    methodTag = '' if method == 'ols' else method.capitalize()
+    for mod in studyparams.SESSION_MODRATES[sessionType]:
+        for tKey in eventKeys:
+            offKey = f'{mod}Hz_offToneFiringRateEachFreq{tKey}'
+            onKey = f'{mod}Hz_onToneFiringRateEachFreq{tKey}'
+            if offKey not in celldb.columns or onKey not in celldb.columns:
+                print(f'Warning: missing {offKey} or {onKey}. Skipping linear laser fit.')
+                continue
+            prefix = f'{mod}Hz_ToneLaser{methodTag}'
+            cols = {field: np.full(nCells, np.nan) for field in LASER_FIT_FIELDS}
+            status = np.empty(nCells, dtype=object)
+            gainSig = np.zeros(nCells, dtype=bool)
+            gainSign = np.zeros(nCells, dtype=int)
+            offsetSig = np.zeros(nCells, dtype=bool)
+            offsetSign = np.zeros(nCells, dtype=int)
+            for indc, (frOff, frOn) in enumerate(zip(celldb[offKey], celldb[onKey])):
+                fit = fit_laser_linear_model(frOff, frOn, alpha=alpha, method=method, **fitKwargs)
+                for field in LASER_FIT_FIELDS:
+                    cols[field][indc] = fit[field]
+                status[indc] = fit['Status']
+                gainSig[indc], gainSign[indc] = fit['SlopeSig'], fit['SlopeSign']
+                offsetSig[indc], offsetSign[indc] = fit['InterceptSig'], fit['InterceptSign']
+            for field in LASER_FIT_FIELDS:
+                newColumns[prefix+'Fit'+field+tKey] = cols[field]
+            newColumns[prefix+'FitStatus'+tKey] = status
+            newColumns[prefix+'GainModulated'+tKey] = gainSig
+            newColumns[prefix+'GainSign'+tKey] = gainSign
+            newColumns[prefix+'OffsetModulated'+tKey] = offsetSig
+            newColumns[prefix+'OffsetSign'+tKey] = offsetSign
+    return newColumns
+
+# -- Additional tuning-selectivity metrics (computed from the stored tuning curves) --
+# Column names follow the usual scheme: reagent+'Tone'+Name+eventKey (e.g., '4Hz_offToneOmegaSquaredEvoked').
+TUNING_METRIC_NAMES = ['OmegaSquared',
+                       'FisherInfoMean', 'FisherInfoMax', 'FisherInfoCorrected',
+                       'GaussianBandwidth',
+                       'RickerSigma', 'RickerBandwidth', 'RickerRsquare']
+
+# Tone frequencies are assumed to be log-spaced between 2 and 40 kHz (the fallback used by
+# prototype_figures.get_stim_frequencies). Used as the x-axis (in octaves) for the Ricker fit.
+STIM_OCTAVES = np.log2(np.logspace(np.log10(2000), np.log10(40000), studyparams.N_FREQ))
+
+# Full width at half maximum of the Ricker central lobe, in units of its sigma
+RICKER_FWHM_FACTOR = 2 * optimize.brentq(lambda u: (1 - u**2) * np.exp(-u**2 / 2) - 0.5, 0, 1)
+
+
+def ricker(x, a, x0, sigma, y0):
+    """Ricker (Mexican hat) wavelet: a*(1-u^2)*exp(-u^2/2) + y0, with u=(x-x0)/sigma."""
+    u2 = ((x - x0) / sigma)**2
+    return a * (1 - u2) * np.exp(-u2 / 2) + y0
+
+
+def fit_ricker(meanRates, octaves=STIM_OCTAVES):
+    """
+    Fit a Ricker wavelet to a tuning curve, with the same bounds as the Gaussian fit in process_cell.
+
+    Args:
+        meanRates (np.array): Mean firing rate for each frequency.
+        octaves (np.array): Position of each frequency (octaves).
+    Returns:
+        (sigma, rsquare): Width parameter (octaves) and fit R-square. NaN if the fit is not possible.
+    """
+    meanRates = np.asarray(meanRates, dtype=float)
+    if len(meanRates) != len(octaves) or not np.all(np.isfinite(meanRates)) or np.ptp(meanRates) == 0:
+        return np.nan, np.nan
+    baseline = meanRates.min()
+    p0 = [meanRates.max() - baseline, octaves[np.argmax(meanRates)], 1.0, baseline]
+    bounds = ([0, octaves[0], studyparams.MIN_SIGMA, 0], [np.inf, octaves[-1], studyparams.MAX_SIGMA, np.inf])
+    try:
+        params, _ = optimize.curve_fit(ricker, octaves, meanRates, p0=p0, bounds=bounds, maxfev=2000)
+    except (RuntimeError, ValueError):
+        return np.nan, np.nan
+    ssTotal = np.sum((meanRates - meanRates.mean())**2)
+    ssResid = np.sum((meanRates - ricker(octaves, *params))**2)
+    return params[2], 1 - ssResid/ssTotal
+
+
+def tuning_metrics_one_cell(meanRates, sigmas, nTrialsTotal, gaussianSigma=np.nan, octaves=STIM_OCTAVES):
+    """
+    Calculate the additional tuning metrics for one cell and one condition/event window.
+
+    Args:
+        meanRates (np.array): Mean firing rate for each frequency (FiringRateEachFreq).
+        sigmas (np.array): Trial-to-trial std of the firing rate for each frequency (SigmaEachFreq).
+        nTrialsTotal (float): Total number of trials (Ntrials). Trials per frequency is nTrialsTotal/nFreq.
+        gaussianSigma (float): Sigma (octaves) from the Gaussian fit (GaussianSigma), for GaussianBandwidth.
+    Returns:
+        metrics (dict): One float for each name in TUNING_METRIC_NAMES (NaN where not computable).
+    """
+    metrics = {name: np.nan for name in TUNING_METRIC_NAMES}
+    meanRates = np.asarray(meanRates, dtype=float)
+    sigmas = np.asarray(sigmas, dtype=float)
+    nFreq = len(meanRates)
+    if nFreq < 3 or len(sigmas) != nFreq or not (np.all(np.isfinite(meanRates)) and np.all(np.isfinite(sigmas))):
+        return metrics
+    nPerFreq = nTrialsTotal / nFreq
+
+    # Omega-squared: eta-squared corrected for the sampling noise (no floor, unbiased by trial count)
+    if np.isfinite(nPerFreq) and nPerFreq > 1:
+        ssBetween = nPerFreq * np.sum((meanRates - meanRates.mean())**2)
+        ssWithin = nPerFreq * np.sum(sigmas**2)  # sigmas are population std, so this is the sum of squares
+        msWithin = ssWithin / (nFreq * (nPerFreq - 1))
+        denominator = ssBetween + ssWithin + msWithin
+        if denominator > 0:
+            metrics['OmegaSquared'] = (ssBetween - (nFreq - 1)*msWithin) / denominator
+
+        # Fisher information between neighboring frequencies: d'^2 = (change in mean)^2 / pooled variance.
+        # The corrected version subtracts the expected contribution of sampling noise (2/n per pair).
+        pooledVar = (sigmas[:-1]**2 + sigmas[1:]**2) / 2
+        valid = pooledVar > 0
+        if np.any(valid):
+            dprimeSq = np.diff(meanRates)[valid]**2 / pooledVar[valid]
+            metrics['FisherInfoMean'] = dprimeSq.mean()
+            metrics['FisherInfoMax'] = dprimeSq.max()
+            metrics['FisherInfoCorrected'] = (dprimeSq - 2.0/nPerFreq).mean()
+
+    # Gaussian bandwidth (octaves, full width at half max) from the stored Gaussian fit
+    metrics['GaussianBandwidth'] = 2.355 * gaussianSigma
+
+    # Ricker wavelet fit: width parameter, central-lobe FWHM, and R-square
+    sigma, rsquare = fit_ricker(meanRates, octaves)
+    metrics['RickerSigma'] = sigma
+    metrics['RickerBandwidth'] = RICKER_FWHM_FACTOR * sigma
+    metrics['RickerRsquare'] = rsquare
+    return metrics
+
+
+def _tuning_metric_columns(reagent, tKey):
+    return [reagent+'Tone'+name+tKey for name in TUNING_METRIC_NAMES]
+
+
+def tuning_metric_columns_exist(celldb, reagents, eventKeys=studyparams.EVENT_KEYS):
+    """
+    Check whether the tuning metric columns are already in celldb (e.g., loaded from a saved
+    database) so they do not need to be recalculated. Columns that are entirely NaN (e.g.,
+    placeholders made when a database is built) count as missing.
+    """
+    nChecked = 0
+    for reagent in reagents:
+        for tKey in eventKeys:
+            if reagent+'ToneFiringRateEachFreq'+tKey not in celldb.columns:
+                continue  # Cannot be computed for this one anyway
+            for colName in _tuning_metric_columns(reagent, tKey):
+                if colName not in celldb.columns or not np.any(np.isfinite(celldb[colName].values.astype(float))):
+                    return False
+            nChecked += 1
+    return nChecked > 0
+
+
+def compute_tuning_metrics(celldb, reagents, eventKeys=studyparams.EVENT_KEYS, octaves=STIM_OCTAVES, n_jobs=-2):
+    """
+    Calculate the additional tuning metrics (TUNING_METRIC_NAMES) for every cell.
+
+    Args:
+        celldb (pandas.DataFrame): The celldb dataframe (needs the FiringRateEachFreq, SigmaEachFreq
+                                   and Ntrials columns, and GaussianSigma for GaussianBandwidth).
+        reagents (list): Condition prefixes (e.g., studyparams.REAGENTS[sessionType]).
+        eventKeys (list): Event windows to process.
+    Returns:
+        newColumns (dict): Column name -> array (len(celldb)), named reagent+'Tone'+metric+eventKey.
+    """
+    newColumns = {}
+    for reagent in reagents:
+        nTrials = celldb[reagent+'ToneNtrials'].values.astype(float) if reagent+'ToneNtrials' in celldb.columns else None
+        for tKey in eventKeys:
+            rateKey, sigmaKey = reagent+'ToneFiringRateEachFreq'+tKey, reagent+'ToneSigmaEachFreq'+tKey
+            if nTrials is None or rateKey not in celldb.columns or sigmaKey not in celldb.columns:
+                print(f'Warning: missing data for {reagent} {tKey}. Skipping tuning metrics.')
+                continue
+            gaussKey = reagent+'ToneGaussianSigma'+tKey
+            gaussSigmas = celldb[gaussKey].values.astype(float) if gaussKey in celldb.columns else np.full(len(celldb), np.nan)
+            results = Parallel(n_jobs=n_jobs)(
+                delayed(tuning_metrics_one_cell)(rates, sigmas, nTr, gSigma, octaves)
+                for rates, sigmas, nTr, gSigma in zip(celldb[rateKey], celldb[sigmaKey], nTrials, gaussSigmas))
+            for name in TUNING_METRIC_NAMES:
+                newColumns[reagent+'Tone'+name+tKey] = np.array([res[name] for res in results], dtype=float)
+    return newColumns
+
+
+def assign_best_time_range_metrics(celldb, reagents, metricNames=TUNING_METRIC_NAMES, eventKeys=studyparams.EVENT_KEYS):
+    """
+    Add the 'BTR' (best time range) version of each metric: the value from the event window chosen for
+    each cell in reagent+'BestTimeRange', as done for the other metrics in figure_sessions_comparison.
+
+    Returns:
+        newColumns (dict): Column name -> array, named reagent+'Tone'+metric+'BTR'.
+    """
+    newColumns = {}
+    for reagent in reagents:
+        bestKeyCol = reagent+'BestTimeRange'
+        if bestKeyCol not in celldb.columns:
+            continue
+        for name in metricNames:
+            if not all(reagent+'Tone'+name+tKey in celldb.columns for tKey in eventKeys):
+                continue
+            values = np.full(len(celldb), np.nan)
+            for indc, bestKey in enumerate(celldb[bestKeyCol].values):
+                if bestKey in eventKeys:
+                    values[indc] = celldb[reagent+'Tone'+name+bestKey].values[indc]
+            newColumns[reagent+'Tone'+name+'BTR'] = values
+    return newColumns
+
+
+LASER_FIT_CACHE_VERSION = 1  # Increase if the fitting code changes in a way that changes its results
+
+
+def compute_laser_linear_modulation_cached(celldb, sessionType, cacheDir, cacheTag='',
+                                           eventKeys=studyparams.EVENT_KEYS, alpha=0.05,
+                                           method='ols', recalculate=False, **fitKwargs):
+    """
+    Same as compute_laser_linear_modulation, but saves the result to cacheDir and reuses it on
+    later calls. The cache file name includes a hash of the tuning curves, the fit settings and
+    LASER_FIT_CACHE_VERSION, so it is recomputed automatically if the data or settings change.
+
+    Args:
+        cacheDir (str): Directory for the cache files (created if needed).
+        cacheTag (str): Label added to the file name to make it easy to recognize (e.g., 'LR_optoTuningAMtone').
+        recalculate (bool): If True, ignore any existing cache file and overwrite it.
+    Returns:
+        newColumns (dict): As in compute_laser_linear_modulation.
+    """
+    hasher = hashlib.sha1()
+    hasher.update(repr((LASER_FIT_CACHE_VERSION, method, alpha, sorted(fitKwargs.items()),
+                        list(eventKeys), len(celldb))).encode())
+    for mod in studyparams.SESSION_MODRATES[sessionType]:
+        for tKey in eventKeys:
+            for state in ['off', 'on']:
+                colName = f'{mod}Hz_{state}ToneFiringRateEachFreq{tKey}'
+                if colName in celldb.columns:
+                    hasher.update(colName.encode())
+                    hasher.update(np.ascontiguousarray(np.vstack(celldb[colName].values), dtype=float).tobytes())
+    cacheFile = os.path.join(cacheDir, f'laserfit_{cacheTag}_{method}_{hasher.hexdigest()[:16]}.pkl')
+
+    if not recalculate and os.path.exists(cacheFile):
+        try:
+            with open(cacheFile, 'rb') as fh:
+                newColumns = pickle.load(fh)
+            print(f'Loaded cached {method} laser fits: {os.path.basename(cacheFile)}')
+            return newColumns
+        except Exception as e:
+            print(f'Could not read {cacheFile} ({e}). Recalculating.')
+
+    newColumns = compute_laser_linear_modulation(celldb, sessionType, eventKeys=eventKeys,
+                                                 alpha=alpha, method=method, **fitKwargs)
+    os.makedirs(cacheDir, exist_ok=True)
+    tmpFile = cacheFile + '.tmp'
+    with open(tmpFile, 'wb') as fh:
+        pickle.dump(newColumns, fh)
+    os.replace(tmpFile, cacheFile)  # Atomic, so an interrupted run cannot leave a corrupt cache
+    return newColumns
+
+
+def log2_slope(slope):
+    """
+    log2 of a fit slope (symmetric for divisive/multiplicative changes, 0 = no change).
+    Returns NaN where the slope is not finite or <= 0.
+    """
+    slope = np.asarray(slope, dtype=float)
+    out = np.full(slope.shape, np.nan)
+    ok = np.isfinite(slope) & (slope > 0)
+    out[ok] = np.log2(slope[ok])
+    return out
+
+def peak_trough_time(celldb, samplingRate=30000, nt=61):
+    """
+    Calculates trough-to-peak duration and Full Width at Half Maximum (FWHM) 
+    in microseconds for each cell in celldb.
+    FWHM is the width of the waveform at the midpoint between the trough and peak.
+    """
     nCells = len(celldb)
     timeDiffEachCell = np.empty(nCells)
+    fwhmEachCell = np.empty(nCells)
+    dt = 1000000.0 / samplingRate  # microseconds per sample
+    
     spikeShapes = celldb['spikeShape']
-    tSteps = 100000*np.arange(nt)/samplingRate
-    
 
-    for inds,spikeShape in enumerate(spikeShapes):
+    for inds, spikeShape in enumerate(spikeShapes):
+        spikeShape = np.array(spikeShape, dtype=float)
+        if len(spikeShape) == 0 or np.isnan(spikeShape).all():
+            timeDiffEachCell[inds] = np.nan
+            fwhmEachCell[inds] = np.nan
+            continue
+
+        troughInd = np.argmin(spikeShape)
+        peakInd = troughInd + np.argmax(spikeShape[troughInd:])
         
-        peakInd = np.argmin(spikeShape)
-        tDiff = np.argmax(spikeShape[peakInd:])
-        timeDiffEachCell[inds] = sum(tSteps[:tDiff])
+        # Trough to peak duration in microseconds
+        timeDiffEachCell[inds] = (peakInd - troughInd) * dt
+        
+        # Full width at half maximum (FWHM) at midpoint between trough and baseline voltage
+        v_baseline = np.mean(spikeShape[:50*samplingRate])
+        v_trough = spikeShape[troughInd]
+        v_mid = 0.5 * (v_trough + v_baseline)
+        
+        # Left crossing before trough (falling edge)
+        left_cross = np.where(spikeShape[:troughInd] >= v_mid)[0]
+        if len(left_cross) > 0:
+            i1 = left_cross[-1]
+            i2 = i1 + 1
+            if i2 < len(spikeShape) and spikeShape[i2] != spikeShape[i1]:
+                t_left = i1 + (v_mid - spikeShape[i1]) / (spikeShape[i2] - spikeShape[i1])
+            else:
+                t_left = float(i1)
+        else:
+            t_left = 0.0
 
-    return timeDiffEachCell
+        # Right crossing after trough (rising edge)
+        right_cross = np.where(spikeShape[troughInd:] >= v_mid)[0]
+        if len(right_cross) > 0:
+            i2 = troughInd + right_cross[0]
+            i1 = i2 - 1
+            if i1 >= 0 and spikeShape[i2] != spikeShape[i1]:
+                t_right = i1 + (v_mid - spikeShape[i1]) / (spikeShape[i2] - spikeShape[i1])
+            else:
+                t_right = float(i2)
+        else:
+            t_right = float(len(spikeShape) - 1)
 
-def find_RS_cells(celldb,samplingRate=30000):
-    timeDiffEachCell = peak_trough_time(celldb,samplingRate)
+        fwhmEachCell[inds] = (t_right - t_left) * dt
+
+    return timeDiffEachCell, fwhmEachCell
+
+
+def find_RS_cells(celldb, samplingRate=30000, return_metrics=False):
+    """
+    Categorizes cells into Regular Spiking (RS) vs Fast Spiking (FS).
     
-    return((timeDiffEachCell > 300))
+    Args:
+        celldb (DataFrame): Database containing 'spikeShape' for each cell.
+        samplingRate (int): Sampling rate in Hz (default 30000).
+        return_metrics (bool): If True, returns (is_rs, trough_to_peak, fwhm).
+        
+    Returns:
+        is_rs (np.array): Boolean mask (True for RS, False for FS).
+        trough_to_peak (optional): Trough to peak time in microseconds.
+        fwhm (optional): Full width at half maximum in microseconds.
+    """
+    timeDiffEachCell, fwhmEachCell = peak_trough_time(celldb, samplingRate)
+    is_rs = (timeDiffEachCell >= 500) | (fwhmEachCell >= 250)
+    if return_metrics:
+        return is_rs, timeDiffEachCell, fwhmEachCell
+    return is_rs
+
+def find_FS_cells(celldb, samplingRate=30000, return_metrics=False):
+    """
+    Categorizes cells into Fast Spiking (FS) cells.
+    
+    Args:
+        celldb (DataFrame): Database containing 'spikeShape' for each cell.
+        samplingRate (int): Sampling rate in Hz (default 30000).
+        return_metrics (bool): If True, returns (is_fs, trough_to_peak, fwhm).
+        
+    Returns:
+        is_rs (np.array): Boolean mask (True for RS, False for FS).
+        trough_to_peak (optional): Trough to peak time in microseconds.
+        fwhm (optional): Full width at half maximum in microseconds.
+    """
+    is_rs, timeDiffEachCell, fwhmEachCell = find_RS_cells(celldb,samplingRate,return_metrics=True)
+    if return_metrics:
+        return ~(is_rs), timeDiffEachCell, fwhmEachCell
+
+    else:    
+        return ~(is_rs)
 
 
 def load_laser_data():
@@ -564,11 +1140,19 @@ def process_cell(sessionType, sessionPre, reagents, dbRow, timeRange,
         columnsDict[reagent+'ToneLaserSigma'] = laserSigma
         
         try:
-            wStatLaser, pValLaser = stats.wilcoxon(spikeCountMatLaser[:,0], spikeCountMatBase[:,0])
+            wStatLaser, pValLaser = stats.wilcoxon(spikeCountMatLaser[:,0], spikesanalysis.spiketimes_to_spikecounts(spikeTimesFromEventOnset,
+                                                                indexLimitsEachTrial,
+                                                                [-0.5,-0.25])[:,0])
         except ValueError:
-            pValLaser = 1
+            pValLaser = 1.0
         
         columnsDict[reagent+'ToneLaserPval'] = pValLaser
+
+        # try:
+        #     wStatLaser, pValLaser = stats.wilcoxon(laserFiringRate, baselineFiringRate)
+        # except ValueError:
+        #     pValLaser = 1.0
+        # columnsDict[reagent + 'ToneLaserPval'] = pValLaser
 
         for tKey in eventTimeKeys:
             # -- Estimate evoked firing rate for each stim --
@@ -581,6 +1165,7 @@ def process_cell(sessionType, sessionPre, reagents, dbRow, timeRange,
             nSpikesEachStim = []
             avgFiringRateEachStim = np.empty(nStim)
             sigmaEachStim = np.empty(nStim)
+            sigmaEachShuffledStim = np.empty(nStim)
             dprimeEachFreq = np.empty(nStim)
             pValEvokedEachStim = np.empty(nStim)
             
@@ -589,8 +1174,10 @@ def process_cell(sessionType, sessionPre, reagents, dbRow, timeRange,
                 nSpikesThisStim = nSpikesEachTrial[trialsEachCond[:,indStim]]
                 nSpikesEachStim.append(nSpikesThisStim)
                 avgFiringRateEachStim[indStim] = nSpikesThisStim.mean()/timeRangeDuration[tKey]
-                medFiringRateEachStim[indStim] = nSpikesThisStim.median()/timeRangeDuration[tKey]
+                # medFiringRateEachStim[indStim] = nSpikesThisStim.median()/timeRangeDuration[tKey]
                 sigmaEachStim[indStim] =np.std(nSpikesThisStim/timeRangeDuration[tKey])
+                
+                sigmaEachShuffledStim[indStim] = np.std(nSpikesEachTrial[np.random.permutation(trialsEachCond,axis=1)[:,indStim]]/timeRangeDuration[tKey])
 
                 dprimeEachFreq[indStim] = \
                     abs(avgFiringRateEachStim[indStim]-baselineFiringRate)/np.sqrt(0.5*(sigmaEachStim[indStim]**2 + baselineSigma**2))
@@ -621,6 +1208,21 @@ def process_cell(sessionType, sessionPre, reagents, dbRow, timeRange,
 
             nSpikesAllStims = np.concat(nSpikesEachStim)
             pooledSigma = np.std(nSpikesAllStims/timeRangeDuration[tKey])
+
+            # Corrected trial label shuffling across trials for ClusteringIndex
+            n_shuffles = 50
+            shuffled_rms_list = []
+            for _ in range(n_shuffles):
+                shuffledSpikes = np.random.permutation(nSpikesEachTrial)
+                sigmas_shuffled = []
+                for s in range(nStim):
+                    mask_stim = trialsEachCond[:, s]
+                    if np.sum(mask_stim) > 0:
+                        sigmas_shuffled.append(np.std(shuffledSpikes[mask_stim] / timeRangeDuration[tKey]))
+                if len(sigmas_shuffled) > 0:
+                    shuffled_rms_list.append(np.sqrt(np.mean(np.array(sigmas_shuffled)**2)))
+
+            mean_shuffled_rms = np.mean(shuffled_rms_list) if len(shuffled_rms_list) > 0 else pooledSigma
 
             # -- Fit Gaussian to tuning data --
             freqEachTrial = stimEachTrial
@@ -696,7 +1298,19 @@ def process_cell(sessionType, sessionPre, reagents, dbRow, timeRange,
             
             columnsDict[reagent+'ToneVariabilityIndex'+tKey] = (np.std(avgFiringRateEachStim)**2)/maxEvokedFiringRate
             columnsDict[reagent+'TonePooledSigma'+tKey] = pooledSigma
-            columnsDict[reagent+'ToneClusteringIndex'+tKey] = pooledSigma/np.sqrt(np.mean(sigmaEachStim**2))
+            
+            # Analytical ClusteringIndex: pooledSigma / RMS(sigmaEachStim)
+            rms_sigma = np.sqrt(np.mean(sigmaEachStim**2))
+            if rms_sigma > 0 and not np.isnan(rms_sigma):
+                clustering_index = pooledSigma / rms_sigma
+                columnsDict[reagent+'ToneClusteringIndex'+tKey] = clustering_index
+                columnsDict[reagent+'ToneClusteringIndexNorm'+tKey] = 1-1/(clustering_index**2)
+                columnsDict[reagent+'ToneShuffledClusteringIndex'+tKey] = mean_shuffled_rms / rms_sigma
+            else:
+                clustering_index = 1.0
+                columnsDict[reagent+'ToneClusteringIndex'+tKey] = clustering_index
+                columnsDict[reagent+'ToneClusteringIndexNorm'+tKey] = 1-1/(clustering_index**2)
+                columnsDict[reagent+'ToneShuffledClusteringIndex'+tKey] = 1.0
 
             
             
@@ -707,7 +1321,7 @@ def process_cell(sessionType, sessionPre, reagents, dbRow, timeRange,
 
             FREachOctave = np.full(2*nStim-1,np.nan)
             FREachOctave[centeringInd:centeringInd+nStim] = avgFiringRateEachStim
-            normResponseEachOctave[centeringInd:centeringInd+nStim] = FREachOctave/max(avgFiringRateEachStimOff)
+            normResponseEachOctave = FREachOctave/max(avgFiringRateEachStimOff)
             
             columnsDict[reagent+'ToneNormResponseEachOctave'+tKey] = normResponseEachOctave
 

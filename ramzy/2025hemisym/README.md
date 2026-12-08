@@ -17,6 +17,15 @@
 
 
 
-    
 
+# Histological validation of implant targets
+
+## L -> R
+![poni001](./histology/poni001_montage.jpg)
+![poni008](./histology/poni008_montage.jpg)
+![poni009](./histology/poni009_montage.jpg)
+
+## R -> L
+![poni005](./histology/poni005_montage.jpg)
+![poni007](./histology/poni007_montage.jpg)
 

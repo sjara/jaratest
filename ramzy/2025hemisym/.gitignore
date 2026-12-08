@@ -1,0 +1,8 @@
+# Ignore everything...
+*
+# ...but descend into directories so matching files inside are still found
+!*/
+# ...and keep only Python and Markdown files (plus this file)
+!*.py
+!*.md
+!.gitignore
