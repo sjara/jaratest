@@ -30,6 +30,7 @@ For new analyses, use the most recent version listed below unless you specifical
 | `am_tuning` GREEN vs YELLOW by layer | `am_tuning_area_layer_green_yellow_analysis_v4.py` | Within-area, within-layer GREEN/YELLOW comparisons |
 | `am_tuning` cross-area analysis | `am_tuning_cross_area_cellclass_analysis_v5.py` | Compare A1/AAF/A2 within GREEN or YELLOW cells |
 | Quick BF check during an experiment | `quick_bf_check_v1.py` | Median BF of one pure-tone session (about 20 s after single-session Suite2p) with suggested centers / chord F0 and clipping checks |
+| Data completeness audit | `data_completeness_check_v1.py` | Read-only check of raw files, behavior, info2p, Suite2p output, stage-1 coverage, and the Expansion backup for one or more mice |
 | Automatic planner / runner | `sound_tuning_auto_analysis_v1.py` | Detect the sounds in each FOV and run the level-series and/or multistim analyses |
 | Multistim FOV analysis (stage 1) | `sound_tuning_multistim_fov_analysis_v8.py` | Analyze matched pure-tone, chord, FM, FM fixed-range, band-noise, noise-pair, AM-noise, and fading-noise blocks from the same FOV; each single-cell panel notes the cell's BF (every pure-tone level), BF offset from the sound's center, and selectivity index |
 | Multistim GREEN vs YELLOW by layer (stage 2) | `sound_tuning_multistim_area_layer_green_yellow_analysis_v7.py` | Compare GREEN/YELLOW cells within area and layer using FOV-level inference (all stage-1 v8 blocks) |
@@ -98,7 +99,7 @@ All current scripts write under one folder per mouse and date (on the lab workst
     ...
 ```
 
-`<date_tag>` is the date, or the `--dates` joined by `_` for a run over several days (e.g. `20260729_20260730`). The `<analysis>` folder names are the script names without the version, so a rerun with a newer version overwrites the same folder. A whole `<subject>/<date>/` folder can be moved to the processed folders on the Expansion drive. Stage-1 CSVs and manifests store absolute trial-archive paths (stage 3 reloads the archives from them), so after moving a folder rerun stage 1, or rewrite those paths, before running stage 3 from the new location. Older script versions still write the earlier `<TEMP_OUTPUT_PATH>/evan/<analysis>/<subject>/...` layout; results from before 2026-11-04 were moved into the new layout.
+`<date_tag>` is the date, or the `--dates` joined by `_` for a run over several days (e.g. `20260729_20260730`). The `<analysis>` folder names are the script names without the version, so a rerun with a newer version overwrites the same folder. To back results up to the Expansion drive, run `python sync_results_to_expansion.py [SUBJECT | SUBJECT/DATE ...] [--dry-run]`. It copies each `<subject>/<date>/` folder to `mim_jara_2p/<subject>_scratch/<date>/` and rewrites the absolute paths stored in CSV/JSON/TXT files in the copy to point at the drive. Stage-1 CSVs and manifests store absolute trial-archive paths, and stage 3 reloads the archives from them, so the drive copy stays usable after the local one is deleted. Every written file is checked by SHA-256. The script never deletes anything: the local copy is left as is (delete it by hand), and a file on the drive that would be replaced is first moved to `<date>/_sync_replaced/<timestamp>/`. Re-running copies only what changed. If a folder is moved by hand instead, rerun stage 1 or rewrite those paths before running stage 3 from the new location. Older script versions still write the earlier `<TEMP_OUTPUT_PATH>/evan/<analysis>/<subject>/...` layout; results from before 2026-11-04 were moved into the new layout.
 
 ---
 
@@ -122,6 +123,43 @@ python sound_tuning_auto_analysis_v1.py imag041 --dates 20261015
 
 Options: `--areas`, `--only levels|multistim`, `--exclude-sessions`, `--pure-tone-level`, `--n-permutations`, `--skip-cell-reports`, `--no-fov-order` (sort FOVs by median BF/CF instead of FOV#), `--plane`. The plan and one log per step go to `<TEMP_OUTPUT_PATH>/evan/<subject>/<date_tag>/sound_tuning_auto_analysis/`. FOV# should follow the physical order along the tonotopic axis, because it sets the order of the level-series figures.
 
+## Data completeness check (`data_completeness_check_v1.py`)
+
+A read-only audit (about 10 s for four mice) to run before a backlog of full runs or before deleting anything. For every info2p session it checks:
+
+- **Raw files:** the `.sbx` and `.mat` exist, and the `.sbx` size is a whole number of frames, which a partial copy is not.
+- **Events:** the Scanbox sound events match the behavior trials. It flags imaging that stopped early, and a stray event before the first sound (the same test as v8's `fix_leading_stray_ttl`).
+- **Behavior file:** it exists. A short recording with no behavior file is listed as aborted.
+- **Suite2p output:** all trace files are present, the traces have as many frames as the `.sbx`, a concatenated run has been split, and the `.mat` has been copied in.
+- **Stage 1:** the session appears in the multistim stage-1 output.
+- **Backup:** the `<subject>/<date>/` results are all on the Expansion drive.
+
+It also checks the other direction:
+
+- recordings or behavior files with no info2p entry, and duplicate info2p entries;
+- behavior files saved under the wrong session number (matched to a recording by file time);
+- which Suite2p temporary binaries in `SUITE2P_FAST_DIR` are safe to delete.
+
+```bash
+python data_completeness_check_v1.py imag039 imag043 imag044 imag045
+python data_completeness_check_v1.py imag044 --dates 20261201 20261202 --no-save
+```
+
+Lines are labeled by how much attention they need:
+
+| Label | Meaning |
+|---|---|
+| `ISSUE` | Needs fixing |
+| `pending` | A concatenated run still waiting for curation and the split |
+| `note` | Worth knowing, for example info2p `nFrames` differing from the real count |
+| `expected` | A known exclusion, such as an aborted session |
+
+**Known exclusions:** accepted problems are listed in `data_completeness_known_exclusions.csv`, one row per problem, with columns `subject,date,session,match,reason`. A matching `ISSUE` or `note` is reported as `expected [known: reason]` instead. `match` is text from the message, for example `behavior file MISSING`; leave it empty to cover every message for that session. Add a row once a problem is understood and noted in info2p. Use `--show-known` to see everything unfiltered, or `--known FILE` to use a different list.
+
+**info2p comments:** the script also reads the `#` comment lines written under each info2p entry (from `sessions.append(...)` up to the next `newSession`). A session with a comment line that *starts* with "abort" (any case, e.g. `#aborted - no Cells!`, `#ABORTED - wrong dB SPL`) has all its problems reported as `expected [known: info2p comment '...']`, so an aborted session needs no CSV row. Only the start of the line counts: a comment such as `#use this band noise ..., not session 004 (aborted)` is about another session and is ignored. Every session's comments are also saved in the `info2p_comments` column of `sessions_<stamp>.csv`. `--show-known` turns this off too.
+
+The report and a per-session CSV go to `<TEMP_OUTPUT_PATH>/evan/<subject>/data_completeness_check/`. That folder isn't a date folder, so `sync_results_to_expansion.py` skips it. The script exits with code 1 when there is any `ISSUE`. It never modifies anything.
+
 ## Quick BF check during an experiment (`quick_bf_check_v1.py`)
 
 Use it after a pure-tone session (70 dB recommended: the planned level of the other sounds and the highest clean tone level with the current calibration) and a single-session Suite2p run, to choose the next blocks' frequencies:
@@ -132,9 +170,11 @@ python quick_bf_check_v1.py imag041 20261022 001
 
 It prints and saves (`<TEMP_OUTPUT_PATH>/evan/<subject>/<date>/quick_bf_check/<session>/`) the median BF of BF-eligible cells with a bootstrap 95% CI, the half-max centroid median, and the center that puts the most cells within ±0.5 octave. It also prints suggested `noisepair_center_freq` / `bandnoise_center_freq` (= median BF), `chord3t_F0` (= median BF; the chord spans BF to 4 × BF), and the fixed 2–40 kHz FM sweep. Each setting gets a clipping check at the planned levels (`--target-level`, `--noisepair-level`, `--tone-levels`), computed from the session's own left-speaker amplitudes and `--noise-amp-at-60db`. Figures: a report-style BF histogram (`bf_histogram_labeled.png` + `bf_histogram_unlabeled.tif`, same style as `posthoc_figures/bf_histogram_stack.py`, BF-eligible cells by default, `--hist-cells responsive` for all FDR-responsive cells, dashed line = target), BF histogram, normalized tuning raster sorted by BF, ROI map colored by BF, one page per 20 BF-eligible cells, and example traces. If the BF distribution has two clear peaks, it reports the two modes instead of the median, with one set of settings and clipping checks per mode. The test smooths the log2 BF values (0.3-octave kernel) and requires the two highest peaks to be at least 1 octave apart (`--mode-min-separation`), each to hold at least 20% of BF-eligible cells within ±0.5 octave (`--mode-min-fraction`), and the density between them to fall below 0.6 of the smaller peak (`--mode-max-dip`). It also warns when a single-peaked distribution is too spread for the median to represent the FOV, and when a target sits at the edge of the tested range. It uses the multistim v6 conventions; on imag041 20261015 it reproduced the level-series median BFs (sessions 004 and 015). ROI indices are those of the single-session Suite2p run.
 
+For a slide or poster, `python posthoc_figures/quick_bf_poster.py SUBJ DATE SID` redraws the same result as a 16:9 figure without the settings/QC text: ROI map colored by BF, BF histogram (bars in the map's colors, dashed line = median), normalized tuning curves sorted by BF, and four example cells (`--examples` picks their BFs in Hz). Tones that clipped in the session are hatched and footnoted (`--no-clip-note` turns this off). It reads `quick_bf_cells.csv` / `quick_bf_summary.json` and the single-session Suite2p run (`<SID>/suite2p_quickcheck/` once the full run has been split, otherwise `<SID>/suite2p/`), and writes `quick_bf_check/<SID>/poster/quick_bf_poster.png` (300 dpi), `.pdf` and `.svg` (editable text).
+
 ### Experiment-day steps (raw data → quick BF)
 
-The full checklist, with an info2p entry template, is in `EXPERIMENT_DAY_quick_bf_steps.txt`. Short version (`SUBJ DATE SID`, e.g. `imag039 20261029 001`; suite2p2026 virtualenv):
+The full preprocessing procedure, from raw files to analysis-ready split folders, is in `PREPROCESSING_STEPS.md`. The full checklist, with an info2p entry template, is in `EXPERIMENT_DAY_quick_bf_steps.txt`. Short version (`SUBJ DATE SID`, e.g. `imag039 20261029 001`; suite2p2026 virtualenv):
 
 1. Copy `SUBJ_DATE_SID.sbx` / `.mat` to `TWOPHOTON_RAW_PATH/SUBJ/DATE/` (the external drive) and save the behavior file.
 2. Add the session to `jarainfo/info2p/SUBJ_info2p.py`. `twophoton_preprocess.py` reads its `'pmt'` list (`[0]` or `[0,1]`) and stops with "No info2p entry found" without it.
