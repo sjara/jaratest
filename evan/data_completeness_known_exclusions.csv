@@ -1,0 +1,3 @@
+subject,date,session,match,reason
+imag039,20261029,005,,AM session aborted (wrong rates; 197 of 220 trials imaged); replaced by 007
+imag039,20261105,017,behavior file MISSING,chord session; behavior file was never saved (found 2026-12-11); excluded from the FOV2 runs
