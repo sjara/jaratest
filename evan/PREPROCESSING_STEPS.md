@@ -23,11 +23,24 @@ It has `jaratoolbox`, `suite2p` (with Cellpose) and `torch` installed.
 
 | Repository | Folder | What it provides |
 |---|---|---|
-| `jaratoolbox` | `~/src/jaratoolbox` | `scripts/twophoton_preprocess.py`, `scripts/twophoton_preprocess_slim.py`, `scripts/twophoton_split.py`, `scripts/s2p_settings_evan.py` |
+| `jaratoolbox` | `~/src/jaratoolbox` | `scripts/twophoton_preprocess.py`, `scripts/twophoton_split.py` |
 | `jarainfo` | `~/src/jarainfo` | `info2p/SUBJ_info2p.py`: one entry per imaging session |
-| `jaratest` | `~/src/jaratest/evan` | quick BF check, data check and analysis scripts |
+| `jaratest` | `~/src/jaratest/evan` | `preprocessing/twophoton_preprocess_slim.py`, `preprocessing/s2p_settings_evan.py`, quick BF check, data check and analysis scripts |
 
-`twophoton_preprocess_slim.py` and `s2p_settings_evan.py` are on the jaratoolbox branch `evan-slim-preprocess`. On a computer that doesn't have that branch, ask Evan for it before step 5.
+**Evan's preprocessing additions are temporarily in jaratest.** `twophoton_preprocess_slim.py` (the RAM-capped preprocess) and `s2p_settings_evan.py` (Evan's Suite2p settings) belong in jaratoolbox, but they aren't merged there yet. Until they are, use the copies in `~/src/jaratest/evan/preprocessing/`.
+
+That folder also has `jaratoolbox_evan-slim-preprocess.patch`, the full jaratoolbox commit. Besides the two files, it makes two small fixes to `jaratoolbox/suite2ptools.py`:
+- it deletes a stale "already registered" marker when a concatenated binary is rebuilt, so a re-run registers again;
+- it keeps the `run` options from the settings file.
+
+Apply it once to your jaratoolbox checkout:
+
+```bash
+cd ~/src/jaratoolbox
+git am ~/src/jaratest/evan/preprocessing/jaratoolbox_evan-slim-preprocess.patch
+```
+
+On Evan's workstation it is already applied (jaratoolbox branch `evan-slim-preprocess`). Once Santiago merges it into jaratoolbox `master`, the scripts will be in `~/src/jaratoolbox/scripts/` and this step goes away.
 
 **Where the data live** (set in `jaratoolbox/settings.py`):
 
@@ -77,7 +90,7 @@ To pick the center frequency for the next sound blocks right after a pure-tone s
 
 ```bash
 cd ~/src/jaratoolbox/scripts
-python twophoton_preprocess.py SUBJ DATE SID --settings s2p_settings_evan.py
+python twophoton_preprocess.py SUBJ DATE SID --settings ~/src/jaratest/evan/preprocessing/s2p_settings_evan.py
 cp /run/media/jarauser/Expansion/mim_jara_2p/SUBJ/DATE/SUBJ_DATE_SID.mat /data/twophoton/SUBJ_processed/DATE/SID/
 cd ~/src/jaratest/evan
 python quick_bf_check_v1.py SUBJ DATE SID
@@ -93,7 +106,7 @@ Concatenate all sessions of one FOV into one Suite2p run, so that each ROI is th
 2. **Check the setup with a dry run.** This only prints the settings and paths:
 
    ```bash
-   cd ~/src/jaratoolbox/scripts
+   cd ~/src/jaratest/evan/preprocessing
    python twophoton_preprocess_slim.py SUBJ DATE SIDS --settings s2p_settings_evan.py --max-ram-gb 30 --dry-run
    ```
 

@@ -49,10 +49,10 @@ After the experiment (full analysis)
      then split back into per-session folders:
        python twophoton_preprocess_slim.py SUBJ DATE 001-002-003 --settings s2p_settings_evan.py --max-ram-gb 30
        python twophoton_split.py SUBJ DATE 001-002-003
-     Use the slim script (jaratoolbox branch evan-slim-preprocess): the standard one runs out of
+     Use the slim script (for now in jaratest/evan/preprocessing/ with s2p_settings_evan.py; see PREPROCESSING_STEPS.md step 0): the standard one runs out of
      RAM during ROI detection on 7-8 sessions. If it dies after registration, rerun with --steps dv.
    - Before the split, rename the quick-check SID/suite2p/ folder (e.g. to
-     suite2p_quickcheck_single/): the split overwrites F/stat/iscell/ops but would leave that
+     suite2p_quickcheck/): the split overwrites F/stat/iscell/ops but would leave that
      run's other files (redcell.npy, ...) next to the new ones.
    - The split does not copy the Scanbox .mat files: copy SUBJ_DATE_SID.mat from the raw folder
      into every SID/ folder.
